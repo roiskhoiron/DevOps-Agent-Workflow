@@ -6,7 +6,7 @@ config loader reads from config/runtime.yaml.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from agent.execution.application.ports import Authorization, ToolAction
@@ -34,6 +34,11 @@ class PolicySpec:
             commands=CommandAllowlist.parse(self.commands),
             write_requires_approval=self.write_requires_approval,
         )
+
+
+def command_matcher(entries: Iterable[str]) -> Callable[[str], bool]:
+    """Allowlist check usable outside governance (e.g. which commands are safe in dry-run)."""
+    return CommandAllowlist.parse(tuple(entries)).allows
 
 
 GATE_KINDS: tuple[str, ...] = tuple(k.value for k in GateKind)
