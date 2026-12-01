@@ -1,3 +1,19 @@
 .DS_Store
 .private-denylist
 __pycache__/
+
+# runtime state, run logs, secrets (never tracked)
+.agent/
+.env
+.env.*
+*.log
+*.jsonl
+# python
+.venv/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+build/
+dist/
