@@ -4,7 +4,7 @@ Goal: turn this spec-only workflow into a self-contained runtime (`src/agent/`) 
 through `ModelPort` and does not depend on Claude Code or any other harness. Specs stay the source of truth
 and are loaded as configuration. Language: [glossary.md](glossary.md). Contexts: [context-map.md](context-map.md).
 
-**Status:** Phase 0 and Phase 1 done. Phase 2 (application layer) next.
+**Status:** Phases 0–2 done. Phase 3 (infrastructure) next.
 Branch: `develop` (from `master` @ `9075a9a`). No tag yet.
 
 ## 1. Audit
@@ -169,3 +169,5 @@ Progress notes are appended to section 8 of this file after every phase, so work
 ## 8. Progress log
 - Phase 0 (2026-12-01): audit, glossary, context map, this plan. Approved by the user ("lanjut, uji dengan hati-hati"); open questions Q1–Q6 taken as the proposals written above.
 - Phase 1 (2026-12-01): domain model, pure. `src/agent/{shared,execution,governance,workflow}/domain`. 117 unit tests (`tests_py/unit`) with network, filesystem and subprocess blocked by an autouse fixture; pass on Python 3.11.18 and 3.13. ruff, mypy --strict and 5 import-linter contracts pass; each contract was shown to fail on a deliberate violation. Added events `RunPaused`/`RunResumed` (execution) and `TicketMoved` (workflow) — see glossary.
+- Phase 2 (2026-12-01): application layer. Execution: ports, conversation builder (untrusted wrapping, context trimming recorded in the Step), agent loop, ResumeRun. Governance: AuthorizeToolCall, RequestGate/ApproveGate/RejectGate/GateQuery. Workflow: ports, RuntimeConfig, prompts, ValidateConfig, RunEpic/RunTicket (flow gates, model gates, retry limit -> escalation gate, interrupted runs resume). 161 tests. Mutation checks: 5 loop mutations and 9 orchestrator mutations each made a test fail. Fixed a wrong Phase 1 invariant (same-role handoff). Every commit on `develop` was re-run in a clean worktree and passes. Lesson: `addopts=-q` plus `-q` hid the pytest summary; removed.
+
