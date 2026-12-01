@@ -22,10 +22,10 @@ Source column: where the term is defined in the specs. `TicketId`, `RunId`, `Dom
 | `Skill` | skill set (`docs/alur-kerja.md`; `skills/<nama>/SKILL.md`) | A named procedure, e.g. `write-runbook`. Eleven have their own SKILL.md; the shared ones are named steps inside a flow's SKILL.md |
 | `Handoff` | laporan / hasil ke SPV / "Lapor ke SPV: path …" (every `agents/*.md` → Tugas, last item) | The artifact one Role passes to the next: inputs, outputs (file paths), status, next role |
 | `HandoffStatus` | Siap / Butuh jawaban / Tidak bisa (`agents/planner.md`); Lulus / Gagal / Tertahan (`report-format.md`) | `READY`, `NEEDS_ANSWER`, `BLOCKED`, `FAILED` |
-| `Runbook` | runbook (`skills/_shared/docs-platform.md` → Runbook) | Document written before any playbook. Referenced as a Handoff output, not modelled further in 1.0 |
-| `HostMap` | Peta host (`skills/develop-tiket/SKILL.md` step 3) | Group → staging hosts → number of production hosts. A Handoff output of `setup-worktree` |
-| `TicketReference` | Acuan tiket (`develop-tiket` step 2) | Links + refs of the documents a ticket is based on. A Handoff output |
-| `Rejection` | Yang ditolak (`develop-tiket` step 2, `validate-tiket` step 3) | A reviewer's point that must become a task or test case in the next round |
+| `Runbook` | runbook (`skills/_shared/docs-platform.md` → Runbook) | Concept (no class in 1.0): a document under `docs/runbooks/`; travels as a Handoff output path |
+| `HostMap` | Peta host (`skills/develop-tiket/SKILL.md` step 3) | Concept (no class in 1.0): group → staging hosts → production host count; a Handoff output of `setup-worktree` |
+| `TicketReference` | Acuan tiket (`develop-tiket` step 2) | Concept (no class in 1.0): links + refs of the documents a ticket is based on; a Handoff output |
+| `Rejection` | Yang ditolak (`develop-tiket` step 2, `validate-tiket` step 3) | Concept (no class in 1.0): a reviewer point that must become a task or test case; reaches the next run through the retry note / handoff |
 | `EpicId` | — (runtime only) | Value object; slug naming one batch |
 | `Actor` | "manusia saja" vs agen (`docs/alur-kerja.md` → Pindah oleh) | `AGENT` or `HUMAN`; only `HUMAN` moves a ticket to Done |
 | `RetryLimit` | "lewat 2 putaran" (`develop-tiket` step 7) | Failed rounds allowed at one step before escalating to a Gate (default 2) |
@@ -56,8 +56,9 @@ Source column: where the term is defined in the specs. `TicketId`, `RunId`, `Dom
 | `PathScope` | batas file (`rules.md` → Orkestrasi: "batas file"); worktree tiket | Value object: directories a Role may read/write |
 | `Gate` | "Selalu berhenti dan tanya" (`rules.md`); gerbang validasi (`develop-tiket` step 2) | A pause that only a human can resolve. Has a `GateKind` |
 | `GateKind` | see the list in `docs/agentic-migration-plan.md` → Gates | `VALIDATION`, `RISKY_CHANGE`, `OWNER_APPROVAL`, `MERGE_APPROVAL`, `RETURN_TO_TODO`, `RELEASE_CONFIRMATION`, `PRODUCTION_APPLIED`, `ESCALATION`, `WRITE_APPROVAL` |
+| `GateStatus` | — (runtime only) | `PENDING`, `APPROVED`, `REJECTED`; a Gate is decided once |
 | `Approval` | persetujuan pemilik DevOps (`skills/request-approval/SKILL.md`); "ya" dari user | The human decision on a Gate: approved or rejected, by whom, when, with a note |
-| `Approver` | pemilik DevOps (`rules.md` → Lokasi, memory key "Pemilik DevOps") | The person allowed to resolve owner-approval Gates |
+| `Approver` | pemilik DevOps (`rules.md` → Lokasi, memory key "Pemilik DevOps") | Concept (no class in 1.0): the person named in an Approval; allowed approvers per GateKind come from `approvers:` in `config/runtime.yaml` |
 
 ## integration (generic)
 
@@ -69,6 +70,13 @@ Source column: where the term is defined in the specs. `TicketId`, `RunId`, `Dom
 | `DocsPlatformPort` | platform dokumentasi (`docs-platform.md`) | `publish_report`, `read_document` |
 | `RunRepository`, `EpicRepository` | — | Persistence ports |
 | `Clock` | — | Time source, so domain and tests stay deterministic |
+
+## Shared kernel
+
+| Code name | Spec term (source) | Meaning |
+|---|---|---|
+| `DomainEvent` | — (runtime only) | Base class of every event below; carries `occurred_at` from the Clock |
+| `DomainError` | — (runtime only) | Raised when an operation would break an invariant of an aggregate or value object |
 
 ## Domain events
 
