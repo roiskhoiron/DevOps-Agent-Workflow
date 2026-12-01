@@ -1,0 +1,33 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq jq
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          git config --global user.email ci@example.com && git config --global user.name ci
+      - name: ruff
+        run: ruff check src tests_py && ruff format --check src tests_py
+      - name: mypy
+        run: mypy
+      - name: import-linter
+        run: lint-imports
+      - name: tests
+        run: pytest tests_py
+      - name: evals
+        run: agent eval
+      - name: validate-config
+        run: agent validate-config
