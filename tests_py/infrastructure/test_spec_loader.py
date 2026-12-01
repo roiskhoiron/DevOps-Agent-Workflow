@@ -31,7 +31,7 @@ def test_existing_specs_load_and_validate_cleanly() -> None:
     qa = c.policy_for("qa")
     assert qa is not None and f"{REPO}/bin/lock.sh" in qa.commands  # $AGENT_WORKFLOW_DIR expanded
     assert loaded.guard == REPO / "hooks" / "guard.sh"
-    assert ValidateConfig(TOOLS, GATE_KINDS).execute(c) == []
+    assert ValidateConfig(TOOLS, GATE_KINDS, ("anthropic",)).execute(c) == []
 
 
 @pytest.fixture

@@ -91,3 +91,25 @@ def test_apply_writes_into_the_workspace(ws: Path, capsys: pytest.CaptureFixture
     assert "APPLY" in capsys.readouterr().out
     assert (ws / "docs/runbooks/OPS-1.md").read_text().startswith("# Runbook OPS-1")
     assert (ws / "docs/tickets/OPS-1/handoffs/03-write-runbook.md").exists()
+
+
+def test_validate_config_accepts_exactly_the_registered_providers() -> None:
+    """Criterion 7: a provider exists iff it is registered in the composition root; config selects it."""
+    import dataclasses
+
+    from agent.governance.application.authorize import GATE_KINDS
+    from agent.interfaces.cli.container import DEFAULT_CONFIG, MODEL_PROVIDERS
+    from agent.interfaces.cli.main import TOOL_NAMES
+    from agent.workflow.application.validate import ValidateConfig
+    from agent.workflow.infrastructure.spec_loader import load_config
+
+    cfg = load_config(DEFAULT_CONFIG).config
+    validate = ValidateConfig(TOOL_NAMES, GATE_KINDS, tuple(MODEL_PROVIDERS))
+
+    def problems(provider: str) -> list[str]:
+        swapped = dataclasses.replace(cfg, model=dataclasses.replace(cfg.model, provider=provider))
+        return [p.where for p in validate.execute(swapped)]
+
+    assert set(MODEL_PROVIDERS) == {"anthropic", "fake"}
+    assert problems("anthropic") == [] and problems("fake") == []
+    assert problems("openai") == ["model.provider"]

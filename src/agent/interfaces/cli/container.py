@@ -1,5 +1,5 @@
 """Composition root: the only place that picks concrete adapters. Swapping the model provider means a
-config change plus one adapter class registered in `build_model`."""
+config change plus one adapter class registered in `MODEL_PROVIDERS`."""
 
 from __future__ import annotations
 
@@ -41,20 +41,35 @@ from agent.workflow.infrastructure.spec_loader import LoadedConfig
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "runtime.yaml"
 
 
-def build_model(config: RuntimeConfig, spec_root: Path) -> ModelPort:
+def _fake_model(config: RuntimeConfig) -> ModelPort:
+    from agent.integration.infrastructure.fake_model import FakeModelAdapter
+
+    if not config.model.scenario:
+        raise SystemExit("provider fake butuh --scenario <file.yaml>")
+    return FakeModelAdapter.from_file(Path(config.model.scenario))
+
+
+def _anthropic_model(config: RuntimeConfig) -> ModelPort:
+    from agent.integration.infrastructure.anthropic_model import AnthropicModelAdapter, AnthropicSettings
+
     m = config.model
-    if m.provider == "fake":
-        from agent.integration.infrastructure.fake_model import FakeModelAdapter
+    settings = AnthropicSettings(m.model, m.timeout_seconds, m.max_retries, m.effort, m.refusal_fallback)
+    return AnthropicModelAdapter(settings, network_allowlist=config.network_allowlist)
 
-        if not m.scenario:
-            raise SystemExit("provider fake butuh --scenario <file.yaml>")
-        return FakeModelAdapter.from_file(Path(m.scenario))
-    if m.provider == "anthropic":
-        from agent.integration.infrastructure.anthropic_model import AnthropicModelAdapter, AnthropicSettings
 
-        settings = AnthropicSettings(m.model, m.timeout_seconds, m.max_retries, m.effort, m.refusal_fallback)
-        return AnthropicModelAdapter(settings, network_allowlist=config.network_allowlist)
-    raise SystemExit(f"provider tidak didukung: {m.provider}")
+# The only place that knows which model providers exist. A new provider = one adapter in
+# integration/infrastructure + one entry here; `model.provider` in config then selects it.
+MODEL_PROVIDERS: dict[str, Callable[[RuntimeConfig], ModelPort]] = {
+    "anthropic": _anthropic_model,
+    "fake": _fake_model,
+}
+
+
+def build_model(config: RuntimeConfig, spec_root: Path) -> ModelPort:
+    factory = MODEL_PROVIDERS.get(config.model.provider)
+    if factory is None:
+        raise SystemExit(f"provider tidak didukung: {config.model.provider}")
+    return factory(config)
 
 
 @dataclass

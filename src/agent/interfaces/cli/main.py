@@ -24,7 +24,7 @@ from typing import Any
 
 from agent.execution.application.observability import Pricing, run_summary, step_records
 from agent.governance.application.authorize import GATE_KINDS
-from agent.interfaces.cli.container import DEFAULT_CONFIG, Container
+from agent.interfaces.cli.container import DEFAULT_CONFIG, MODEL_PROVIDERS, Container
 from agent.shared.errors import DomainError
 from agent.shared.ids import RunId
 from agent.workflow.application.orchestration import EpicReport
@@ -105,7 +105,8 @@ def _validate(args: argparse.Namespace) -> int:
     except ConfigError as exc:
         print(exc, file=sys.stderr)
         return 1
-    problems = [str(p) for p in ValidateConfig(TOOL_NAMES, GATE_KINDS).execute(loaded.config)]
+    validate = ValidateConfig(TOOL_NAMES, GATE_KINDS, tuple(MODEL_PROVIDERS))
+    problems = [str(p) for p in validate.execute(loaded.config)]
     if loaded.guard is not None:
         problems += [
             f"security.guard: butuh '{b}' di PATH"

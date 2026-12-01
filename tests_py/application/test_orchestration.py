@@ -275,7 +275,9 @@ def test_run_ticket_is_an_epic_of_one() -> None:
 # --- ValidateConfig -----------------------------------------------------------------------------
 
 V = ValidateConfig(
-    frozenset({"read_file", "write_file", "run_command", "ticket_read", "ticket_update"}), GATE_KINDS
+    frozenset({"read_file", "write_file", "run_command", "ticket_read", "ticket_update"}),
+    GATE_KINDS,
+    ("anthropic", "fake"),
 )
 
 

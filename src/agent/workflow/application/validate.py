@@ -2,8 +2,9 @@
 
 Structural problems (missing spec file, bad YAML) are raised by the loader. This use case checks that the
 pieces fit: every flow step names an existing role and skill, every role that runs has a deny-by-default
-policy, every tool in a policy exists, gate kinds are real, the model is chosen, and only the adapters
-1.0 ships are configured. It returns all problems at once.
+policy, every tool in a policy exists, gate kinds are real, the model is chosen, and only adapters that
+exist are configured (model providers come from the composition root's registry, so a new provider is
+one adapter plus one registry entry). It returns all problems at once.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ from dataclasses import dataclass
 
 from agent.workflow.application.config import RuntimeConfig
 
-SUPPORTED_PROVIDERS = ("anthropic", "fake")
 SUPPORTED_PLATFORMS = ("local",)
 PLACEHOLDERS = ("", "set-me", "changeme", "todo")
 
@@ -30,6 +30,7 @@ class ConfigProblem:
 class ValidateConfig:
     known_tools: frozenset[str]
     gate_kinds: tuple[str, ...]
+    providers: tuple[str, ...]
 
     def execute(self, config: RuntimeConfig) -> list[ConfigProblem]:
         problems: list[ConfigProblem] = []
@@ -38,10 +39,8 @@ class ValidateConfig:
             problems.append(ConfigProblem(where, message))
 
         m = config.model
-        if m.provider not in SUPPORTED_PROVIDERS:
-            add(
-                "model.provider", f"{m.provider!r} tidak didukung (pilihan: {', '.join(SUPPORTED_PROVIDERS)})"
-            )
+        if m.provider not in self.providers:
+            add("model.provider", f"{m.provider!r} tidak didukung (pilihan: {', '.join(self.providers)})")
         if m.model.strip().lower() in PLACEHOLDERS:
             add("model.model", "belum diisi: tulis ID model yang dipakai (tidak ada default diam-diam)")
         for name, value in (
