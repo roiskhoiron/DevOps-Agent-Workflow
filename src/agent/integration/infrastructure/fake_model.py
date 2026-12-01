@@ -8,7 +8,8 @@ Scenario file (YAML):
           tool_calls:
             - {name: write_file, input: {path: docs/runbooks/web.md, content: "..."}}
         - tool_calls:
-            - {name: submit_handoff, input: {status: ready, summary: "runbook ditulis", outputs: [docs/runbooks/web.md]}}
+            - name: submit_handoff
+              input: {status: ready, summary: "runbook ditulis", outputs: [docs/runbooks/web.md]}
     default:                       # steps not listed above
       - tool_calls:
           - {name: submit_handoff, input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai"}}
