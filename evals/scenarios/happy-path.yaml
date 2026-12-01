@@ -1,0 +1,15 @@
+# Scripted model for a dry run of any flow: every step hands off "ready" at once.
+# Usage: agent --provider fake --scenario evals/scenarios/happy-path.yaml run develop-tiket OPS-1
+steps:
+  write-runbook:
+    - text: "Runbook dulu (documentation first)."
+      tool_calls:
+        - name: write_file
+          input: {path: "docs/runbooks/{ticket}.md", content: "# Runbook {ticket}\n## Tujuan\n## Host terdampak\n## Langkah\n## Verifikasi\n## Rollback\n"}
+    - tool_calls:
+        - name: submit_handoff
+          input: {status: ready, summary: "runbook {ticket} ditulis", outputs: ["docs/runbooks/{ticket}.md"]}
+default:
+  - tool_calls:
+      - name: submit_handoff
+        input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai (skenario)"}
