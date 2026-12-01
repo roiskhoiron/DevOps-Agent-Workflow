@@ -1,0 +1,89 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devops-agent-runtime"
+version = "1.0.0"
+description = "Self-contained agentic runtime for the DevOps agent workflow specs (owned harness, swappable model)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  # YAML frontmatter of the specs and config/runtime.yaml
+  "PyYAML>=6.0",
+  # validate tool input against each tool's JSON schema
+  "jsonschema>=4.20",
+  # official Messages API client; imported only in agent.integration.infrastructure
+  "anthropic>=0.40",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "import-linter>=2.0", "types-PyYAML", "types-jsonschema"]
+
+[project.scripts]
+agent = "agent.interfaces.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests_py"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests_py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # Indonesian text in strings/docstrings
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+packages = ["agent"]
+
+# --- Architecture contracts (DDD dependency rules), checked by `lint-imports` ---
+[tool.importlinter]
+root_packages = ["agent"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers inside each context: infrastructure -> application -> domain"
+type = "layers"
+layers = ["infrastructure", "(application)", "(domain)"]
+containers = ["agent.workflow", "agent.execution", "agent.governance", "agent.integration"]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces are the outermost layer: no context imports them"
+type = "forbidden"
+source_modules = ["agent.shared", "agent.workflow", "agent.execution", "agent.governance", "agent.integration"]
+forbidden_modules = ["agent.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "Domain layers do no I/O and import no outer layer"
+type = "forbidden"
+source_modules = ["agent.workflow.domain", "agent.execution.domain", "agent.governance.domain", "agent.shared"]
+forbidden_modules = [
+  "agent.workflow.application", "agent.workflow.infrastructure",
+  "agent.execution.application", "agent.execution.infrastructure",
+  "agent.governance.application", "agent.governance.infrastructure",
+  "agent.integration", "agent.interfaces",
+  "anthropic", "jsonschema", "yaml", "subprocess", "socket", "urllib", "http",
+]
+
+[[tool.importlinter.contracts]]
+name = "Bounded contexts do not import each other's domain"
+type = "independence"
+modules = ["agent.workflow.domain", "agent.execution.domain", "agent.governance.domain"]
+
+[[tool.importlinter.contracts]]
+name = "Provider SDK only in integration infrastructure"
+type = "forbidden"
+source_modules = [
+  "agent.shared", "agent.workflow", "agent.execution", "agent.governance",
+  "agent.interfaces", "agent.integration.application",
+]
+forbidden_modules = ["anthropic"]
