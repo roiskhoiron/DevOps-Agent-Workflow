@@ -171,6 +171,13 @@ class Epic:
         t.run_id = None  # the next attempt is a new Run
         return self.retry_limit.exceeded(t.failed_rounds)
 
+    def reset_failed_rounds(self, ticket_id: TicketId) -> None:
+        """A human approved an escalation: the current step may be tried again from zero."""
+        t = self._active(ticket_id)
+        if t.has_pending_gate:
+            raise DomainError(f"{ticket_id}: tutup Gate dulu sebelum mencoba lagi")
+        t.failed_rounds = 0
+
     def exclude_ticket(self, ticket_id: TicketId, reason: str) -> None:
         t = self._active(ticket_id)
         if not reason.strip():

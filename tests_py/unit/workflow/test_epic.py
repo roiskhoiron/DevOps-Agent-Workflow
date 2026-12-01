@@ -159,3 +159,15 @@ def test_run_is_attached_to_the_current_step_and_released_on_advance_or_failure(
     epic.advance(OPS12)
     with pytest.raises(DomainError):
         epic.attach_run(OPS12, "run-d")  # flow finished
+
+
+def test_failed_rounds_reset_only_after_the_escalation_gate_is_closed() -> None:
+    epic = new_epic()
+    for _ in range(3):
+        epic.record_failed_round(OPS12)
+    epic.open_gate(OPS12, "esc-1")
+    with pytest.raises(DomainError):
+        epic.reset_failed_rounds(OPS12)
+    epic.close_gate(OPS12, "esc-1")
+    epic.reset_failed_rounds(OPS12)
+    assert epic.ticket(OPS12).failed_rounds == 0
