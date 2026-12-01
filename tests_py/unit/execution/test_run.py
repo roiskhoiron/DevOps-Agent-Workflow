@@ -195,3 +195,15 @@ def test_gate_without_action_approves_nothing_specific() -> None:
     run.pause_for_gate("gate-1", "owner approval", T0)
     run.resume("gate-1", True, "ok", T0)
     assert run.approved_actions == frozenset()
+
+
+def test_decisions_are_placed_after_the_step_they_followed() -> None:
+    run = new_run()
+    run.pause_for_gate("g0", "before work", T0)
+    run.resume("g0", True, "lanjut", T0)
+    run.record_step(step(1), T0)
+    run.pause_for_gate("g1", "risky", T0)
+    run.resume("g1", False, "jangan", T0)
+    assert [d.gate_id for d in run.decisions_after(0)] == ["g0"]
+    assert [d.gate_id for d in run.decisions_after(1)] == ["g1"]
+    assert Run.from_events(run.pull_events()).decisions_after(1)[0].note == "jangan"

@@ -47,6 +47,7 @@ class Run:
         self._stop_reason: StopReason | None = None
         self._pending_gate: str | None = None
         self._decisions: list[RunResumed] = []
+        self._decision_after_step: list[tuple[int, RunResumed]] = []
         self._pending_action: str | None = None
         self._approved_actions: set[str] = set()
         self._summary = ""
@@ -119,6 +120,10 @@ class Run:
     @property
     def decisions(self) -> tuple[RunResumed, ...]:
         return tuple(self._decisions)
+
+    def decisions_after(self, step_number: int) -> tuple[RunResumed, ...]:
+        """Gate decisions taken after Step `step_number` (0 = before the first Step)."""
+        return tuple(d for n, d in self._decision_after_step if n == step_number)
 
     @property
     def approved_actions(self) -> frozenset[str]:
@@ -214,6 +219,7 @@ class Run:
             self._status, self._stop_reason, self._pending_gate = RunStatus.RUNNING, None, None
             self._pending_action = None
             self._decisions.append(event)
+            self._decision_after_step.append((len(self._steps), event))
         elif isinstance(event, RunCompleted):
             self._status, self._stop_reason, self._summary = (
                 RunStatus.STOPPED,
