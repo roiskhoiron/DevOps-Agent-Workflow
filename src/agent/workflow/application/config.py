@@ -21,6 +21,8 @@ class ModelSettings:
     input_cost_per_mtok: float = 0.0  # USD per million tokens, for the cost estimate in logs
     output_cost_per_mtok: float = 0.0
     scenario: str | None = None  # provider "fake": scripted turns file
+    effort: str | None = None  # provider effort level (e.g. low/medium/high); None = provider default
+    refusal_fallback: bool = False  # provider-side fallback model when a request is declined
 
 
 @dataclass(frozen=True)
