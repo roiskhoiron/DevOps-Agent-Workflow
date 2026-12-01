@@ -10,6 +10,8 @@ Kamu cukup mengetik satu perintah, misalnya `/develop-tiket OPS-1234`. Agen beke
 
 Status: **v1**, siap dicoba di tiket nyata. Contoh alatnya Ansible; alat lain bisa dipakai dengan mengganti beberapa skill ([alat](docs/alat.md)).
 
+> **Sedang berjalan: runtime agentic sendiri (branch `develop`).** Workflow ini sedang diubah dari spesifikasi yang dijalankan harness (Claude Code dan lainnya) menjadi runtime Python milik sendiri yang memanggil model lewat API. Spesifikasi di `skills/` dan `agents/` tetap jadi sumber kebenaran. Status per phase: [docs/agentic-migration-plan.md](docs/agentic-migration-plan.md) · istilah: [docs/glossary.md](docs/glossary.md) · konteks: [docs/context-map.md](docs/context-map.md). Bagian di bawah ini masih menjelaskan cara pakai lewat harness, yang tetap berlaku.
+
 ---
 
 ## Daftar isi
