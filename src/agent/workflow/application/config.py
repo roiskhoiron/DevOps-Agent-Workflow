@@ -20,6 +20,7 @@ class ModelSettings:
     max_retries: int = 3
     input_cost_per_mtok: float = 0.0  # USD per million tokens, for the cost estimate in logs
     output_cost_per_mtok: float = 0.0
+    scenario: str | None = None  # provider "fake": scripted turns file
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ class RuntimeConfig:
     budgets: Budgets
     shared_rules: str
     roles: Mapping[str, Role]
-    skills: Mapping[str, Skill]
+    skills: Mapping[str, Skill]  # skills with their own skills/<name>/SKILL.md
     flows: Mapping[str, SkillFlow]
     policies: tuple[PolicySpec, ...]
     approvers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
@@ -44,6 +45,14 @@ class RuntimeConfig:
     docs_platform: str = "local"
     command_allowlist_guard: str | None = None  # path of hooks/guard.sh, used as a 2nd safety layer
     network_allowlist: tuple[str, ...] = ()
+    dry_run_safe_commands: tuple[str, ...] = ()
+    named_steps: Mapping[str, Skill] = field(
+        default_factory=dict
+    )  # "<flow>/<step>" -> step of a flow SKILL.md
+
+    def skill_for(self, flow: str, skill: str) -> Skill | None:
+        """A named step of this flow wins over a standalone skill of the same name."""
+        return self.named_steps.get(f"{flow}/{skill}") or self.skills.get(skill)
 
     def policy_for(self, role: str) -> PolicySpec | None:
         return next((p for p in self.policies if p.role == role), None)

@@ -218,7 +218,9 @@ class RunEpic:
         if t.run_id is not None:  # interrupted earlier: continue from the log
             run = ResumeRun(self.loop).execute(RunId(t.run_id), ctx)
         else:
-            skill = self.config.skills[step.skill]
+            skill = self.config.skill_for(epic.flow.name, step.skill)
+            if skill is None:
+                raise DomainError(f"skill {step.skill} tidak dikenal untuk flow {epic.flow.name}")
             previous = t.handoffs[-1] if t.handoffs else None
             note = self._notes.pop(t.ticket_id.value, None)
             budgets = self.config.budgets

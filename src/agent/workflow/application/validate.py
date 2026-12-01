@@ -65,7 +65,7 @@ class ValidateConfig:
                 used_roles.add(step.role.value)
                 if step.role.value not in config.roles:
                     add(where, f"peran {step.role} tidak ada di agents/")
-                if step.skill not in config.skills:
+                if config.skill_for(flow.name, step.skill) is None:
                     add(where, f"skill {step.skill} tidak dikenal")
                 if step.gate_before and step.gate_before not in self.gate_kinds:
                     add(where, f"gate {step.gate_before!r} bukan GateKind ({', '.join(self.gate_kinds)})")
