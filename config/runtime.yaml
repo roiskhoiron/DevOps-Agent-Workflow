@@ -1,0 +1,200 @@
+# Runtime configuration for the DevOps agent workflow.
+# The specs stay the source of truth: roles come from agents/<peran>.md, skills from skills/*/SKILL.md,
+# shared rules from skills/_shared/*.md. This file only adds what the specs cannot say in machine form:
+# which model to call, budgets, the order of steps in each flow, and a deny-by-default policy per role.
+# Every policy cites the spec section it is derived from. `agent validate-config` checks all of it.
+version: 1
+
+model:
+  provider: anthropic          # anthropic | fake (scripted, for dry runs and evals)
+  model: claude-opus-5-5       # explicit choice; no default in code. One model for all roles in 1.0
+  max_output_tokens: 8192
+  max_context_tokens: 180000
+  timeout_seconds: 120
+  max_retries: 3               # transient errors only (timeouts, 429, 5xx, overloaded)
+  input_cost_per_mtok: 15.0    # USD per million tokens, used only for the cost estimate in logs
+  output_cost_per_mtok: 75.0
+
+budgets:
+  max_steps: 40                # per Run
+  max_total_tokens: 600000     # per Run (input + output)
+  max_denials: 3               # policy denials before StopReason.policy_denied
+  retry_limit: 2               # "lewat 2 putaran" (develop-tiket step 7), then an escalation Gate
+
+specs:
+  shared_rules:
+    - skills/_shared/rules.md
+    - skills/_shared/infra.md
+    - skills/_shared/credentials.md
+    - skills/_shared/docs-platform.md
+    - skills/_shared/ticket-platform.md
+    - skills/_shared/release.md
+    - skills/_shared/report-format.md
+
+platforms:
+  ticket: local                # ticket-platform.md: memory starts at "none"; 1.0 ships the manual/local adapter
+  docs: local                  # docs-platform.md: default `repo` (docs/ in the workspace)
+
+security:
+  guard: hooks/guard.sh        # second safety layer for run_command (relative to this repository)
+  network_allowlist: [api.anthropic.com]
+  dry_run_safe_commands:       # read-only commands that may run even in dry-run
+    - git status
+    - git log
+    - git diff
+    - git show
+    - git branch
+    - git remote -v
+    - ansible-lint
+    - ansible-playbook --syntax-check
+    - ansible-inventory
+    - ls
+
+approvers:                     # who may decide a Gate kind; empty list = anyone named
+  owner_approval: []           # set to the "Pemilik DevOps" (rules.md → memory key) per installation
+
+roles:
+  spv:
+    spec: agents/spv.md        # Tidak boleh: menulis runbook/playbook/role; production; Done
+    tools: [read_file, list_dir, search_text, ticket_read, ticket_update, write_file, run_command]
+    read: ["."]
+    write: [docs/tickets]      # uji.md (develop-tiket step 13)
+    commands: [git status, git log, git diff, git fetch upstream, git fetch origin, git worktree list, git worktree add, git rev-parse]
+  planner:
+    spec: agents/planner.md    # Tidak boleh: menulis repo, push, playbook, kunci staging, menulis tiket
+    tools: [read_file, list_dir, search_text, ticket_read]
+    read: ["."]
+  validator:
+    spec: agents/validator.md  # Tidak boleh: runbook/playbook; ansible-playbook selain --syntax-check; Done
+    tools: [read_file, list_dir, search_text, ticket_read, ticket_update, write_file, run_command]
+    read: ["."]
+    write: [docs/tickets]      # validasi.md (docs-platform.md)
+    commands: [git status, git log, git diff, git show, git fetch upstream, ansible-inventory, ansible-playbook --syntax-check]
+  hoe:
+    spec: agents/hoe.md        # Tidak boleh: mengubah repo/dokumen/host
+    tools: [read_file, list_dir, search_text, ticket_read, run_command]
+    read: ["."]
+    commands: [git log, git show, git diff, ansible-inventory]
+  pjm:
+    spec: agents/pjm.md        # Tidak boleh: menulis tiket/PR/dokumen, mengubah repo
+    tools: [read_file, list_dir, search_text, ticket_read, run_command]
+    read: ["."]
+    commands: [git branch, git worktree list, git log]
+  eskalasi:
+    spec: agents/eskalasi.md   # Tidak boleh: memutuskan; menulis apa pun
+    tools: [read_file, list_dir, search_text, ticket_read]
+    read: ["."]
+  coder:
+    spec: agents/coder.md      # Tidak boleh: tiket; apply ke staging tanpa --check; production; push selain branch tiket
+    tools: [read_file, list_dir, search_text, write_file, run_command]
+    read: ["."]
+    write: [docs/runbooks, docs/adr, roles, playbooks, inventories, group_vars, host_vars, templates]
+    commands:
+      - ansible-lint
+      - ansible-playbook --syntax-check
+      - ansible-playbook -i inventories/staging --check --diff
+      - molecule test
+      - git status
+      - git diff
+      - git add
+      - git commit
+      - git push origin
+      - $AGENT_WORKFLOW_DIR/bin/runbook-check.py
+      - $AGENT_WORKFLOW_DIR/bin/lock.sh
+  reviewer:
+    spec: agents/reviewer.md   # Tidak boleh: menulis runbook/playbook; menjalankan playbook
+    tools: [read_file, list_dir, search_text, run_command]
+    read: ["."]
+    commands: [git diff, git log, git show, ansible-lint, $AGENT_WORKFLOW_DIR/bin/runbook-check.py, $AGENT_WORKFLOW_DIR/bin/risky-scan.sh]
+  qa:
+    spec: agents/qa.md         # Tidak boleh: tiket, push, production, ubah playbook/runbook
+    tools: [read_file, list_dir, search_text, run_command]
+    read: ["."]
+    commands:
+      - ansible-playbook -i inventories/staging
+      - $AGENT_WORKFLOW_DIR/bin/lock.sh
+      - $AGENT_WORKFLOW_DIR/bin/recap-check.sh
+  release:
+    spec: agents/release.md    # Tidak boleh: Done; production; merge PR rilis; tag sebelum verify-live
+    tools: [read_file, list_dir, search_text, ticket_read, ticket_update, write_file, run_command]
+    read: ["."]
+    write: [docs/tickets, docs/rilis, docs/runbooks]
+    commands:
+      - git status
+      - git log
+      - git diff
+      - git fetch upstream
+      - git push origin
+      - git commit
+      - git add
+      - gh pr create
+      - gh pr ready
+      - gh pr view
+      - gh pr list
+      - glab mr create
+      - glab mr update
+      - glab mr view
+      - $AGENT_WORKFLOW_DIR/bin/release-trace.sh
+  auditor:
+    spec: agents/auditor.md    # Tidak boleh: mengubah repo/tiket/server
+    tools: [read_file, list_dir, search_text, ticket_read, run_command]
+    read: ["."]
+    commands: [git log, git show, git blame, git grep, ansible-inventory]
+  analis:
+    spec: agents/analis.md     # Tidak boleh: mengubah apa pun
+    tools: [read_file, list_dir, search_text]
+    read: ["."]
+
+# Order of steps per flow, taken from docs/alur-kerja.md (skill set table) and each flow's SKILL.md.
+# A skill with its own skills/<name>/SKILL.md is loaded from it; any other step is a named step inside
+# the flow's SKILL.md (`spec`). gate_before = a governance GateKind opened before the step runs.
+flows:
+  validate-tiket:
+    spec: skills/validate-tiket/SKILL.md
+    steps:
+      - {skill: setup-board, role: validator}
+      - {skill: setup-docs, role: validator}
+      - {skill: read-ticket, role: validator}
+      - {skill: sync-docs, role: validator}
+      - {skill: inventory-check, role: validator}
+      - {skill: find-related, role: validator}
+      - {skill: write-report, role: validator}
+      - {skill: post-decision, role: validator}
+  develop-tiket:
+    spec: skills/develop-tiket/SKILL.md
+    steps:
+      - {skill: gate-validation, role: spv}
+      - {skill: setup-worktree, role: spv}
+      - {skill: write-runbook, role: coder}
+      - {skill: write-playbook, role: coder}
+      - {skill: lint-playbook, role: coder}
+      - {skill: playbook-check, role: coder}
+      - {skill: review-code, role: reviewer}
+      - {skill: apply-staging, role: qa}
+      - {skill: verify-idempotent, role: qa}
+      - {skill: request-approval, role: spv}
+      - {skill: open-pr, role: release, gate_before: owner_approval}   # rules.md stop-and-ask #7
+      - {skill: post-summary, role: release}
+      - {skill: move-ticket, role: release}
+  rilis-tiket:
+    spec: skills/rilis-tiket/SKILL.md
+    steps:
+      - {skill: read-feedback, role: release}
+      - {skill: audit-pr, role: release}
+  branch-manager:
+    spec: skills/branch-manager/SKILL.md
+    steps:
+      - {skill: release-trace, role: release}
+      - {skill: playbook-check, role: qa}
+      - {skill: finalize-runbook, role: release}
+      - {skill: prepare-release-pr, role: release}
+      - {skill: verify-live, role: release, gate_before: production_applied}   # a human applies first
+      - {skill: tag-release, role: release}
+  audit-issue:
+    spec: skills/audit-issue/SKILL.md
+    steps:
+      - {skill: split-questions, role: auditor}
+      - {skill: trace-code, role: auditor}
+      - {skill: read-logs, role: auditor}
+      - {skill: inventory-check, role: auditor}
+      - {skill: write-report, role: auditor}
