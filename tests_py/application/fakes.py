@@ -153,3 +153,98 @@ class FakeTools:
         if call.name == "write_file" and not dry_run:
             self.files[str(call.input["path"])] = str(call.input["content"])
         return ToolResult(call.call_id, f"ok {call.name}" + (" (dry-run)" if dry_run else ""))
+
+
+# --- workflow fakes ---------------------------------------------------------------------------------
+
+from agent.workflow.application.ports import TicketData, TicketNotFound  # noqa: E402
+from agent.workflow.domain.epic import Epic  # noqa: E402
+from agent.workflow.domain.values import EpicId  # noqa: E402
+
+
+class MemoryEpics:
+    def __init__(self) -> None:
+        self.epics: dict[str, Epic] = {}
+        self.events: list[DomainEvent] = []
+
+    def save(self, epic: Epic) -> None:
+        self.events.extend(epic.pull_events())
+        self.epics[str(epic.epic_id)] = epic
+
+    def load(self, epic_id: EpicId) -> Epic:
+        return self.epics[str(epic_id)]
+
+    def exists(self, epic_id: EpicId) -> bool:
+        return str(epic_id) in self.epics
+
+    def list_ids(self) -> list[EpicId]:
+        return [EpicId(e) for e in self.epics]
+
+
+class MemoryTickets:
+    def __init__(self, **tickets: tuple[str, str]) -> None:  # KODE=(title, status)
+        self.data = {
+            k.replace("_", "-"): TicketData(k.replace("_", "-"), t, f"isi {t}", s)
+            for k, (t, s) in tickets.items()
+        }
+        self.comments: list[tuple[str, str]] = []
+
+    def read_ticket(self, ticket_id: str) -> TicketData:
+        if ticket_id not in self.data:
+            raise TicketNotFound(ticket_id)
+        return self.data[ticket_id]
+
+    def search_tickets(self, query: str) -> list[TicketData]:
+        return [t for t in self.data.values() if query.lower() in t.title.lower()]
+
+    def comment_ticket(self, ticket_id: str, text: str) -> None:
+        self.comments.append((ticket_id, text))
+
+    def move_ticket(self, ticket_id: str, status: str) -> None:
+        t = self.data[ticket_id]
+        self.data[ticket_id] = TicketData(t.ticket_id, t.title, t.body, status)
+
+
+class MemoryDocs:
+    def __init__(self) -> None:
+        self.docs: dict[str, str] = {}
+
+    def publish(self, path: str, content: str) -> str:
+        self.docs[path] = content
+        return f"docs/{path}"
+
+    def read(self, path: str) -> str:
+        return self.docs[path]
+
+
+@dataclass
+class RoleModel:
+    """Scripted turns per role; the role is read from the system prompt ("# Peranmu: <role>")."""
+
+    scripts: dict[str, list[Turn]]
+    requests: list[ModelRequest] = field(default_factory=list)
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        self.requests.append(request)
+        role = request.system.split("# Peranmu: ", 1)[1].split("\n", 1)[0].strip()
+        turns = self.scripts.get(role) or []
+        if not turns:
+            raise ModelError(f"tidak ada skrip untuk peran {role}", transient=False)
+        turn = turns.pop(0)
+        if isinstance(turn, Exception):
+            raise turn
+        response = turn(request) if callable(turn) else turn
+        n = len(self.requests)
+        calls = tuple(ToolCall(f"call-{n}-{i}", c.name, c.input) for i, c in enumerate(response.tool_calls))
+        return ModelResponse(response.text, calls, response.usage, response.stop)
+
+
+class PrefixIds:
+    """new_id(prefix) -> '<prefix>-<n>', like the real generator but deterministic."""
+
+    def __init__(self) -> None:
+        self.n = 0
+
+    def __call__(self, prefix: str) -> str:
+        self.n += 1
+        return f"{prefix}-{self.n}"
