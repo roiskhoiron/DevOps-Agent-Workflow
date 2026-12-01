@@ -177,3 +177,21 @@ def test_log_must_start_with_run_started_and_belong_to_one_run() -> None:
     foreign = RunFailed(occurred_at=T0, run_id=RunId("run-other"), reason=StopReason.FATAL_ERROR, detail="")
     with pytest.raises(DomainError):
         Run.from_events([*run.pull_events(), foreign])
+
+
+def test_approval_covers_only_the_paused_action() -> None:
+    run = new_run()
+    run.pause_for_gate("gate-w1", "write docs", T0, action_fingerprint="fp-write-a")
+    run.resume("gate-w1", True, "ok", T0)
+    assert run.approved_actions == {"fp-write-a"}
+    run.pause_for_gate("gate-w2", "write roles", T0, action_fingerprint="fp-write-b")
+    run.resume("gate-w2", False, "tolak", T0)
+    assert run.approved_actions == {"fp-write-a"}  # rejected one is not added
+    assert Run.from_events(run.pull_events()).approved_actions == {"fp-write-a"}  # survives replay
+
+
+def test_gate_without_action_approves_nothing_specific() -> None:
+    run = new_run()
+    run.pause_for_gate("gate-1", "owner approval", T0)
+    run.resume("gate-1", True, "ok", T0)
+    assert run.approved_actions == frozenset()

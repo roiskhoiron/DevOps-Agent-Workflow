@@ -4,7 +4,8 @@ Invariants:
 - a Run cannot add a Step after it stopped, or while it waits on a Gate;
 - Steps are numbered 1, 2, 3 ... without gaps, and never more than `max_steps`;
 - a paused Run resumes only with a decision for the Gate it is waiting on;
-- a Run stops once: completed, or failed with a reason other than completed/gate_pending.
+- a Run stops once: completed, or failed with a reason other than completed/gate_pending;
+- an approval covers only the action it was asked for (`approved_actions` holds their fingerprints).
 """
 
 from __future__ import annotations
@@ -46,6 +47,8 @@ class Run:
         self._stop_reason: StopReason | None = None
         self._pending_gate: str | None = None
         self._decisions: list[RunResumed] = []
+        self._pending_action: str | None = None
+        self._approved_actions: set[str] = set()
         self._summary = ""
         self._pending_events: list[DomainEvent] = []
 
@@ -118,6 +121,11 @@ class Run:
         return tuple(self._decisions)
 
     @property
+    def approved_actions(self) -> frozenset[str]:
+        """Fingerprints of tool calls a human approved on a Gate during this Run."""
+        return frozenset(self._approved_actions)
+
+    @property
     def summary(self) -> str:
         return self._summary
 
@@ -145,11 +153,21 @@ class Run:
             raise DomainError(f"Run sudah mencapai max_steps ({self.max_steps})")
         self._raise(StepCompleted(occurred_at=now, run_id=self.run_id, step=step))
 
-    def pause_for_gate(self, gate_id: str, reason: str, now: datetime) -> None:
+    def pause_for_gate(
+        self, gate_id: str, reason: str, now: datetime, action_fingerprint: str | None = None
+    ) -> None:
         self._require(RunStatus.RUNNING, "menunggu Gate")
         if not gate_id:
             raise DomainError("pause_for_gate butuh gate_id")
-        self._raise(RunPaused(occurred_at=now, run_id=self.run_id, gate_id=gate_id, reason=reason))
+        self._raise(
+            RunPaused(
+                occurred_at=now,
+                run_id=self.run_id,
+                gate_id=gate_id,
+                reason=reason,
+                action_fingerprint=action_fingerprint,
+            )
+        )
 
     def resume(self, gate_id: str, approved: bool, note: str, now: datetime) -> None:
         self._require(RunStatus.PAUSED, "dilanjutkan")
@@ -189,8 +207,12 @@ class Run:
                 StopReason.GATE_PENDING,
                 event.gate_id,
             )
+            self._pending_action = event.action_fingerprint
         elif isinstance(event, RunResumed):
+            if event.approved and self._pending_action:
+                self._approved_actions.add(self._pending_action)
             self._status, self._stop_reason, self._pending_gate = RunStatus.RUNNING, None, None
+            self._pending_action = None
             self._decisions.append(event)
         elif isinstance(event, RunCompleted):
             self._status, self._stop_reason, self._summary = (

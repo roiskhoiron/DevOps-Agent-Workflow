@@ -38,6 +38,7 @@ class Ticket:
         self.title = title
         self.status = status
         self.position = 0  # index of the current FlowStep
+        self.run_id: str | None = None  # Run working on the current step
         self.failed_rounds = 0
         self.pending_gates: set[str] = set()
         self.handoffs: list[Handoff] = []
@@ -151,12 +152,23 @@ class Epic:
             raise DomainError(f"{ticket_id}: flow {self.flow.name} sudah selesai")
         t.position += 1
         t.failed_rounds = 0
+        t.run_id = None
         return self.current_step(ticket_id)
+
+    def attach_run(self, ticket_id: TicketId, run_id: str) -> None:
+        """Record which Run works on the ticket's current step (needed to resume it after a Gate)."""
+        t = self._active(ticket_id)
+        if self.current_step(ticket_id) is None:
+            raise DomainError(f"{ticket_id}: flow sudah selesai, tidak ada langkah untuk Run")
+        if t.run_id is not None:
+            raise DomainError(f"{ticket_id}: langkah ini sudah dikerjakan Run {t.run_id}")
+        t.run_id = run_id
 
     def record_failed_round(self, ticket_id: TicketId) -> bool:
         """Count a failed attempt at the current step. True = retry limit exceeded: escalate to a Gate."""
         t = self._active(ticket_id)
         t.failed_rounds += 1
+        t.run_id = None  # the next attempt is a new Run
         return self.retry_limit.exceeded(t.failed_rounds)
 
     def exclude_ticket(self, ticket_id: TicketId, reason: str) -> None:

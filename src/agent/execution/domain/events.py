@@ -33,6 +33,7 @@ class RunPaused(DomainEvent):
     run_id: RunId
     gate_id: str
     reason: str
+    action_fingerprint: str | None = None  # the exact tool call waiting for approval, if any
 
 
 @dataclass(frozen=True, kw_only=True)

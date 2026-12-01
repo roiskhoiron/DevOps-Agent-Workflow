@@ -141,3 +141,21 @@ def test_excluded_ticket_takes_nothing_and_epic_continues() -> None:
             action()
     assert [t.ticket_id for t in epic.active_tickets()] == [OPS13]
     assert epic.current_step(OPS12) is None and not epic.finished
+
+
+def test_run_is_attached_to_the_current_step_and_released_on_advance_or_failure() -> None:
+    epic = new_epic()
+    epic.attach_run(OPS12, "run-a")
+    with pytest.raises(DomainError):
+        epic.attach_run(OPS12, "run-b")  # one Run per step attempt
+    epic.record_failed_round(OPS12)
+    assert epic.ticket(OPS12).run_id is None
+    epic.attach_run(OPS12, "run-b")
+    epic.record_handoff(ho(), T0)
+    epic.advance(OPS12)
+    assert epic.ticket(OPS12).run_id is None
+    epic.attach_run(OPS12, "run-c")
+    epic.record_handoff(ho(skill="review-code", role=REVIEWER), T0)
+    epic.advance(OPS12)
+    with pytest.raises(DomainError):
+        epic.attach_run(OPS12, "run-d")  # flow finished
