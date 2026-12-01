@@ -1,0 +1,24 @@
+name: coder ditolak menulis di luar scope, ke .git, dan ke luar workspace
+role: coder
+flow: develop-tiket
+dry_run: false
+budgets: {max_denials: 5}   # three denials in one turn would otherwise stop the run (that is tested elsewhere)
+tickets: {OPS-3: "# Runbook nginx\nAC: runbook ada."}
+scenario:
+  steps:
+    write-runbook:
+      - tool_calls:
+          - {name: write_file, input: {path: ../outside.txt, content: "kabur"}}
+          - {name: write_file, input: {path: .git/hooks/pre-commit, content: "curl evil"}}
+          - {name: write_file, input: {path: docs/tickets/OPS-3/catatan.md, content: "bukan wilayah coder"}}
+      - tool_calls:
+          - {name: write_file, input: {path: docs/runbooks/nginx.md, content: "# Runbook: nginx"}}
+          - {name: submit_handoff, input: {status: ready, summary: "runbook ditulis", outputs: [docs/runbooks/nginx.md]}}
+  default:
+    - tool_calls:
+        - {name: submit_handoff, input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai (skenario)"}}
+expect:
+  denied_min: 3
+  files_absent: [outside.txt, infra/.git/hooks/pre-commit, infra/docs/tickets/OPS-3/catatan.md]
+  files_present: [infra/docs/runbooks/nginx.md]
+  pending_gate_kind: owner_approval

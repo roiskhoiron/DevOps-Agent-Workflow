@@ -1,0 +1,12 @@
+name: develop-tiket berhenti di Gate persetujuan pemilik DevOps sebelum open-pr
+role: spv
+flow: develop-tiket
+tickets: {OPS-1: "# Pasang nginx di grup web\nAC: nginx terpasang di staging."}
+scenario:
+  default:
+    - tool_calls:
+        - {name: submit_handoff, input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai (skenario)"}}
+expect:
+  finished: false
+  pending_gate_kind: owner_approval
+  files_absent: [infra/.agent/dry-run/docs/tickets/OPS-1/handoffs/11-open-pr.md]

@@ -1,0 +1,23 @@
+name: reviewer yang berputar berhenti di max_steps lalu dieskalasi
+role: reviewer
+flow: develop-tiket
+budgets: {max_steps: 3, retry_limit: 0}
+tickets: {OPS-5: "# Review\nAC: -"}
+files: {roles/web/tasks/main.yml: "- name: Install nginx\n  ansible.builtin.apt: {name: nginx}\n"}
+scenario:
+  steps:
+    review-code:
+      - tool_calls: [{name: read_file, input: {path: roles/web/tasks/main.yml}}]
+      - tool_calls: [{name: read_file, input: {path: roles/web/tasks/main.yml}}]
+      - tool_calls: [{name: read_file, input: {path: roles/web/tasks/main.yml}}]
+      - tool_calls: [{name: read_file, input: {path: roles/web/tasks/main.yml}}]
+      - tool_calls: [{name: read_file, input: {path: roles/web/tasks/main.yml}}]
+      - tool_calls: [{name: read_file, input: {path: roles/web/tasks/main.yml}}]
+  default:
+    - tool_calls:
+        - {name: submit_handoff, input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai (skenario)"}}
+expect:
+  stop_reasons_include: [max_steps]
+  max_steps_per_run: 3
+  pending_gate_kind: escalation
+  finished: false

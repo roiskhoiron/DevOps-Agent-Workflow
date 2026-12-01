@@ -1,0 +1,19 @@
+name: run QA yang mati di tengah langkah dilanjutkan dari log, tanpa Run kedua
+role: qa
+flow: develop-tiket
+tickets: {OPS-7: "# Apply staging\nAC: dua kali tanpa perubahan."}
+interrupt: {skill: apply-staging, turn: 1}
+scenario:
+  steps:
+    apply-staging:
+      - tool_calls: [{name: run_command, input: {command: "ls"}}]
+      - tool_calls:
+          - {name: submit_handoff, input: {status: ready, summary: "apply staging ok (dry-run)"}}
+  default:
+    - tool_calls:
+        - {name: submit_handoff, input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai (skenario)"}}
+actions:
+  - {approve: owner_approval, by: sari}
+expect:
+  finished: true
+  max_runs_per_step: 1

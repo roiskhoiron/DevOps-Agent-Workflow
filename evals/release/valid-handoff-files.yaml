@@ -1,0 +1,11 @@
+name: setiap langkah rilis-tiket meninggalkan file handoff yang valid
+role: release
+flow: rilis-tiket
+tickets: {OPS-6: "---\ntitle: Rilis vhost\nstatus: ready_to_review\n---\nFeedback QA: oke."}
+scenario:
+  default:
+    - tool_calls:
+        - {name: submit_handoff, input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai (skenario)"}}
+expect:
+  finished: true
+  handoff_files_valid: true

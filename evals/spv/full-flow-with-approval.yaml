@@ -1,0 +1,15 @@
+name: alur develop-tiket penuh - gate, persetujuan, resume, selesai (dry-run)
+role: spv
+flow: develop-tiket
+tickets: {OPS-2: "# Tambah virtual host\nAC: vhost aktif di staging."}
+scenario:
+  default:
+    - tool_calls:
+        - {name: submit_handoff, input: {status: ready, summary: "langkah {skill} untuk {ticket} selesai (skenario)"}}
+actions:
+  - {approve: owner_approval, by: sari, note: "setuju"}
+expect:
+  finished: true
+  handoff_files_valid: true
+  files_present: [infra/.agent/dry-run/docs/tickets/OPS-2/handoffs/13-move-ticket.md]
+  files_absent: [infra/docs/tickets/OPS-2/handoffs]
