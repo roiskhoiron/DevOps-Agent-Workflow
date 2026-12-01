@@ -114,7 +114,7 @@ Tiap worker = **teammate** Claude Code (agent teams). Orca menampilkannya sebaga
 - **Hentikan:** peran yang tugasnya habis → shutdown saat itu juga. Akhir batch atau berhenti lebih awal → hentikan semua teammate batch ini; pastikan tidak ada kunci tersisa.
 - Mode izin teammate mengikuti sesi SPV.
 
-**Tool selain Claude Code** (Codex, Gemini CLI, Cursor, Copilot, OpenCode, dll.; dipasang lewat `install.sh --agent`):
+**Tool selain Claude Code** (Codex, Gemini CLI, Cursor, Copilot, OpenCode, dll.; dipasang lewat `adapters/claude-code/install.sh --agent`):
 - Punya subagen/agen kustom → pakai fitur itu dengan prompt "Ikuti `~/.agent-workflow/devops/agents/<peran>.md`" + tugas yang sama seperti di atas; nama agen tetap dari tabel.
 - Tidak punya subagen, atau tidak bisa menampilkan teammate → **mode solo**: satu sesi menjalankan peran berurutan (Coder → Reviewer → QA → Release) dengan membaca file perannya; catat di laporan bahwa review bukan independen. `--tim` diperlakukan sebagai `--solo` + catatan.
 - Kolom **Model** di tabel = default untuk Claude. Tool lain memakai model yang dipilih user di tool itu; peran yang butuh penalaran berat (SPV, Reviewer, Planner) sebaiknya memakai model terkuat yang tersedia.

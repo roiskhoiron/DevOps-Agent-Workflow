@@ -1,184 +1,134 @@
 # DevOps-Agent-Workflow
 
-Tim agen AI untuk **AI coding agent pilihanmu** (Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, OpenCode) yang mengerjakan **tiket infrastruktur** (di Jira, GitHub Projects, GitLab issue board, atau tanpa platform) dari **Todo sampai Ready To Review**: mengecek tiket, menulis runbook, menulis playbook Ansible, mengujinya di staging, meminta persetujuan, lalu membuat PR/MR.
+Tim agen AI yang mengerjakan **tiket infrastruktur** dari **Todo sampai Ready To Review**: mengecek tiket, menulis runbook, menulis playbook Ansible, mengujinya di staging, meminta persetujuan manusia, lalu menyiapkan PR/MR.
 
-Kamu cukup mengetik satu perintah, misalnya `/develop-tiket OPS-1234`. Agen bekerja; kamu memeriksa hasil dan menyetujui.
+> **Model bisa diganti, harness milik sendiri.**
+> Sejak `agentic-1.0`, workflow ini punya **runtime sendiri** (`agent ...`), sebuah program Python di repo ini yang menjalankan agen tanpa Claude Code atau harness lain. Model AI dipanggil lewat API dan bisa ditukar dengan satu baris config ditambah satu adapter. Aturan kerjanya tetap ditulis sebagai spesifikasi (`agents/`, `skills/`) yang dibaca runtime sebagai konfigurasi.
 
-> **Dua janji utama**
-> 1. **Dokumen dulu, baru kode.** Runbook (panduan langkah demi langkah) selalu ditulis sebelum playbook.
-> 2. **Agen tidak pernah menyentuh production.** Agen hanya menguji di staging dan menyiapkan rilis. Yang menerapkan ke production selalu manusia atau pipeline. Pagar keamanan (`hooks/guard.sh`) memblokir pelanggaran secara otomatis.
+**Tiga janji yang dijaga mesin, bukan sekadar aturan tertulis:**
+1. **Dokumen dulu.** Runbook selalu ditulis sebelum playbook.
+2. **Production tidak pernah disentuh agen.** Agen hanya menguji di staging. Yang menerapkan ke production selalu manusia atau pipeline.
+3. **Manusia memegang keputusan penting.** Persetujuan per tiket, perubahan berisiko, dan Done selalu menunggu manusia.
 
-Status: **v1**, siap dicoba di tiket nyata. Contoh alatnya Ansible; alat lain bisa dipakai dengan mengganti beberapa skill ([alat](docs/alat.md)).
-
-> **Sedang berjalan: runtime agentic sendiri (branch `develop`).** Workflow ini sedang diubah dari spesifikasi yang dijalankan harness (Claude Code dan lainnya) menjadi runtime Python milik sendiri yang memanggil model lewat API. Spesifikasi di `skills/` dan `agents/` tetap jadi sumber kebenaran. Status per phase: [docs/agentic-migration-plan.md](docs/agentic-migration-plan.md) · istilah: [docs/glossary.md](docs/glossary.md) · konteks: [docs/context-map.md](docs/context-map.md). Bagian di bawah ini masih menjelaskan cara pakai lewat harness, yang tetap berlaku.
+Status: **agentic-1.0** di branch `develop`. Batasannya ditulis jujur di [docs/known-gaps.md](docs/known-gaps.md).
 
 ---
 
 ## Daftar isi
-1. [Cara kerjanya dalam satu gambar](#cara-kerjanya-dalam-satu-gambar)
-2. [Persiapan pertama kali](#persiapan-pertama-kali) (sekali saja, ±15 menit)
+1. [Dua cara memakai](#dua-cara-memakai)
+2. [Mulai cepat (runtime)](#mulai-cepat-runtime), 5 menit, tanpa API key
 3. [Perintah sehari-hari](#perintah-sehari-hari)
-4. [Apa yang perlu kamu lakukan sebagai manusia](#apa-yang-perlu-kamu-lakukan-sebagai-manusia)
-5. [Istilah penting](#istilah-penting)
-6. [Pertanyaan umum](#pertanyaan-umum)
+4. [Kapan manusia diminta memutuskan](#kapan-manusia-diminta-memutuskan)
+5. [Cara kerjanya](#cara-kerjanya)
+6. [Istilah penting](#istilah-penting) dan [pertanyaan umum](#pertanyaan-umum)
 7. [Panduan lengkap](#panduan-lengkap) dan [isi repo](#isi-repo)
 
 ---
 
-## Cara kerjanya dalam satu gambar
+## Dua cara memakai
 
-```mermaid
-flowchart LR
-  A[To Do] -->|/validate-tiket| B[In Progress]
-  B -->|/develop-tiket| C[Ready To Review]
-  C -->|manusia menyetujui| D[Done]
-  D -->|/rilis-tiket: merge PR| E[branch integrasi]
-  E -->|/branch-manager --rilis: PR rilis| F[branch production]
-  F -->|manusia / pipeline menerapkan| G[production]
-  G -->|agen cek baca-saja, lalu tag| H[vX.Y.Z]
-```
-
-Di dalam `/develop-tiket`, urutannya selalu sama:
-
-```mermaid
-flowchart LR
-  R[Runbook] --> P[Playbook] --> L[Lint] --> K[Check mode] --> V[Review] --> S[Staging 2x] --> A[Persetujuan pemilik DevOps] --> PR[PR/MR siap]
-```
-
-Kalau ada yang tidak cocok (runbook beda dengan playbook, uji staging gagal, run kedua masih mengubah sesuatu), pekerjaan kembali ke langkah sebelumnya. Kolom **Done** hanya dipindah manusia.
+| | **A. Runtime sendiri** (baru, disarankan) | **B. Lewat harness AI coding agent** (opsional) |
+|---|---|---|
+| Apa | Program `agent` di repo ini menjalankan seluruh alur | Skill dan agen dipasang ke Claude Code, Codex, Gemini CLI, Cursor, Copilot, atau OpenCode |
+| Butuh | Python 3.11+, git, bash, jq; API key model (kecuali dry-run dengan model palsu) | Salah satu harness di atas |
+| Pengaman | Kebijakan izin per peran, `guard.sh`, dan gate, semuanya ditegakkan runtime | `guard.sh` lewat hook harness (tidak semua harness mendukung) |
+| Panduan | bagian di bawah dan [docs/runtime.md](docs/runtime.md) | [adapters/claude-code/README.md](adapters/claude-code/README.md) |
 
 ---
 
-## Persiapan pertama kali
+## Mulai cepat (runtime)
 
-**1. Pasang alat** (macOS pakai `brew`; Linux pakai paket distro atau `pipx`):
-```bash
-brew install jq gh glab
-pipx install --include-deps ansible
-pipx install ansible-lint
-# opsional, untuk menguji role di container:
-pipx install molecule && pipx inject molecule "molecule-plugins[docker]"
-```
-Kamu juga butuh minimal satu **AI coding agent** (lihat tabel di langkah 3). Orca dan Docker opsional.
-
-**2. Sambungkan akun**
-- Login CLI repo: `gh auth login` (GitHub) atau `glab auth login` (GitLab).
-- Pastikan bisa SSH ke host **staging**. Akses production **tidak** dibutuhkan.
-
-**3. Pasang workflow ini**
+**1. Pasang** (sekali):
 ```bash
 git clone https://github.com/roiskhoiron/DevOps-Agent-Workflow ~/devops-agent-workflow
-bash ~/devops-agent-workflow/install.sh            # tanya: tool apa, scope apa
-bash ~/devops-agent-workflow/tests/run.sh          # harus keluar "ALL PASS"
+cd ~/devops-agent-workflow
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/agent validate-config        # harus: "validate-config: OK — 12 peran, 11 skill, ..."
 ```
-Installer menanyakan dua hal:
 
-| Pertanyaan | Pilihan |
-| --- | --- |
-| **AI coding agent** mana? (boleh lebih dari satu) | `claude`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, atau `all` |
-| **Scope**? | `global` = semua project di komputer ini · `project` = hanya satu repo infrastruktur |
-
-Atau langsung dengan flag (tanpa pertanyaan):
+**2. Siapkan satu tiket** di repo infrastruktur kamu. Tanpa platform tiket pun bisa: cukup satu file.
 ```bash
-install.sh --agent claude --scope global
-install.sh --agent codex,cursor --scope project --project ~/repo/infra
-install.sh --agent all --yes
+mkdir -p ~/repo/infra/docs/tickets/OPS-1
+printf '# Pasang nginx di grup web\nAC: nginx aktif di staging, idempoten.\n' > ~/repo/infra/docs/tickets/OPS-1/tiket.md
 ```
 
-Seberapa lengkap dukungan tiap tool:
+**3. Coba tanpa API key** (model palsu yang skenarionya tertulis, dry-run; tidak ada file yang berubah di repo kamu):
+```bash
+alias agent="$HOME/devops-agent-workflow/.venv/bin/agent --workspace $HOME/repo/infra"
+agent --provider fake --scenario ~/devops-agent-workflow/evals/scenarios/happy-path.yaml run develop-tiket OPS-1
+```
+Alur berhenti di gate persetujuan pemilik DevOps, lalu menampilkan perintah untuk menyetujui atau menolak.
 
-| Tool | Skill | Peran agen | Guard (pemblokir otomatis) |
-| --- | --- | --- | --- |
-| Claude Code | ✅ | ✅ (mode tim penuh) | ✅ |
-| Codex CLI | ✅ | ✅ | ✅ setelah hook disetujui lewat `/hooks` |
-| Gemini CLI | ✅ | ✅ | ✅ |
-| Cursor | ✅ | ✅ | ✅ |
-| GitHub Copilot | ✅ | ✅ | ✅ (hook masih preview) |
-| OpenCode | ✅ | ✅ | ❌ tidak ada hook pemblokir: pagar hanya berupa aturan |
+**4. Putuskan, lalu alur lanjut sendiri:**
+```bash
+agent --provider fake --scenario ~/devops-agent-workflow/evals/scenarios/happy-path.yaml approve <gate_id> --by sari --note "setuju"
+agent logs <epic_id>          # apa yang dikerjakan tiap peran, token, estimasi biaya
+```
 
-Di tool tanpa mode tim, satu sesi menjalankan peran bergantian (mode solo). Detail per tool: [docs/pasang.md](docs/pasang.md).
-
-**4. (Opsional, Claude Code) Aktifkan mode tim.** Supaya tiap agen tampil di panel sendiri: jalankan `claude --teammate-mode auto`, atau ketik `/config` → **Teammate mode** → `auto`.
-
-**5. Jawab beberapa pertanyaan saat pertama dipakai.** Saat perintah pertama dijalankan di project baru, agen akan bertanya sekali saja lalu mengingatnya. **Pertanyaan pertama selalu soal platform tiket**, karena workflow ini tidak menganggap platform mana pun sebagai default:
-
-> *"Tiket untuk project ini dikelola di mana?"*
-
-| Pilihan | Yang perlu disiapkan |
-|---|---|
-| Jira | hubungkan konektor **Atlassian** di claude.ai |
-| GitHub Issues + GitHub Projects | `gh auth refresh -s project` (izin akses Projects) |
-| GitLab Issues + issue board | `glab auth login` |
-| Manual (tanpa platform) | tidak ada; tempel isi tiket di chat |
-| **Belum tahu** | agen menyarankan **GitHub Projects** (repo di GitHub) atau **GitLab issue board** (repo di GitLab), lalu menunggu kamu memilih |
-
-Papan belum ada? Agen menawarkan membuatnya (hanya setelah kamu bilang "ya"). Pertanyaan lain yang menyusul:
-
-| Agen akan bertanya | Contoh jawaban |
-|---|---|
-| Kode tiket (prefix) | `OPS` di Jira, atau `INFRA` untuk issue GitHub/GitLab (issue `#12` → `INFRA-12`) |
-| Status mana yang dipakai untuk Todo / In Progress / Ready To Review | pilih dari daftar yang ditampilkan agen (Done tidak pernah) |
-| Inventory mana yang staging dan mana yang production | `inventories/staging`, `inventories/production` |
-| Branch production dan branch integrasi | `master`, `develop` |
-| Lokasi file password Vault **staging** | `~/.ansible/vault-pass-staging` |
-| Siapa pemilik DevOps yang menyetujui tiket | nama orangnya |
-| Siapa/apa yang menerapkan ke production | "Mas Budi" atau "pipeline deploy.yml" |
-
-> Workflow Mobile sudah terpasang di komputer yang sama? Nama perintahnya sama, jadi installer akan berhenti dan menampilkan daftar bentrok. Satu komputer = satu workflow. Pakai `install.sh --force` bila komputer ini untuk DevOps.
-
-Detail: [docs/pasang.md](docs/pasang.md).
+**5. Pakai model sungguhan.** Set `ANTHROPIC_API_KEY` (atau login `ant auth login`), lalu jalankan tanpa `--provider fake`. Defaultnya tetap **dry-run**; tambahkan `--apply` kalau memang ingin agen menulis file dan tiket:
+```bash
+agent run develop-tiket OPS-1            # dry-run: tulisan hanya dipratinjau di .agent/dry-run/
+agent run develop-tiket OPS-1 --apply    # sungguhan
+```
 
 ---
 
 ## Perintah sehari-hari
 
-Ketik di AI coding agent-mu. Tool yang tidak mengenal perintah `/` cukup diberi tahu nama skill-nya, mis. *"jalankan skill develop-tiket untuk OPS-1234"*.
-
 | Kapan | Perintah | Hasilnya |
 | --- | --- | --- |
-| Ada tiket baru di Todo | `/validate-tiket OPS-1234` | Laporan kelayakan + komentar tiket; tiket pindah ke In Progress bila layak |
-| Tiket siap dikerjakan | `/develop-tiket OPS-1234` | Runbook, playbook, hasil uji staging, PR/MR; tiket ke Ready To Review |
-| Ada feedback dari reviewer/QA | `/rilis-tiket OPS-1234` | Tiket dikembalikan ke Todo, diuji ulang, atau PR-nya di-merge (setelah kamu bilang "ya") |
-| Mau rilis versi baru | `/branch-manager --rilis OPS-1400` | Daftar perubahan, cek staging, runbook production, PR rilis. Agen **berhenti** di sini sampai manusia menerapkan |
-| Ada keluhan, belum jadi tiket | `/audit-issue "nginx 502 di web-2 sejak pagi"` | Laporan penelusuran (hanya membaca, tidak mengubah apa pun) + saran tiket |
+| Cek konfigurasi | `agent validate-config` | Semua peran, skill, flow, dan kebijakan cocok dengan spesifikasi |
+| Ada tiket baru | `agent run validate-tiket OPS-1` | Laporan kelayakan; tiket ke In Progress bila layak |
+| Kerjakan tiket | `agent run develop-tiket OPS-1 [OPS-2 ...]` | Runbook, playbook, uji, ringkasan persetujuan, handoff per langkah |
+| Tindak lanjut feedback | `agent run rilis-tiket OPS-1` | Feedback dibaca; merge hanya setelah "ya" |
+| Siapkan rilis | `agent run branch-manager OPS-9` | Tracing, runbook production, PR rilis; berhenti sampai manusia menerapkan |
+| Telusuri keluhan | `agent run audit-issue AUDIT-1` | Laporan baca-saja (isi keluhan di `docs/tickets/AUDIT-1/tiket.md`) |
+| Lihat yang menunggu | `agent status` | Epic, tiket, gate tertunda |
+| Putuskan gate | `agent approve <gate> --by NAMA` · `agent reject <gate> --by NAMA --note ALASAN` | Alur lanjut sendiri |
+| Lanjutkan setelah crash | `agent resume <epic_id>` | Lanjut dari event terakhir, tanpa mengulang langkah yang sudah tercatat |
+| Lihat jejak | `agent logs <epic_id\|run_id> [--json]` | Per langkah: peran, tool, durasi, token, biaya |
+| Uji perilaku pengaman | `agent eval` | 7 skenario per peran harus lulus |
 
-**Pilihan tambahan (flag):**
-
-| Flag | Artinya |
-| --- | --- |
-| `--solo` | Satu agen mengerjakan semuanya (cocok untuk tiket kecil) |
-| `--tim` | Dibagi ke beberapa agen: perencana, programmer, reviewer, QA, release |
-| `--batch` (default) | Beberapa tiket digabung dan diuji di staging sekali jalan |
-| `--separate` | Tiap tiket diuji sendiri-sendiri |
-| `--uat` | Setelah lulus uji, pemilik DevOps memeriksa sendiri hasilnya di staging |
-
-Tanpa flag, agen memilih sendiri yang paling masuk akal.
-
-Contoh:
-```text
-/validate-tiket OPS-1234
-/develop-tiket OPS-1234 OPS-1240 --tim
-/develop-tiket OPS-1300 --solo --separate --uat
-/audit-issue "disk penuh di db-stg-1" --solo
-/branch-manager --rilis OPS-1400
-```
-
-Skill pendukung yang juga bisa dipanggil sendiri: `/inventory-check`, `/write-runbook`, `/write-playbook`, `/lint-playbook`, `/playbook-check`, `/apply-staging`, `/verify-idempotent`, `/request-approval`, `/finalize-runbook`, `/verify-live`, `/read-logs`. Penjelasan tiap skill: [docs/alur-kerja.md](docs/alur-kerja.md).
+Kelima flow sesuai spesifikasi: `/validate-tiket`, `/develop-tiket`, `/rilis-tiket`, `/branch-manager`, `/audit-issue`. Skill khas DevOps yang dipakai di dalamnya: `/inventory-check`, `/write-runbook`, `/write-playbook`, `/lint-playbook`, `/playbook-check`, `/apply-staging`, `/verify-idempotent`, `/request-approval`, `/finalize-runbook`, `/verify-live`, `/read-logs`. Urutannya ada di [docs/alur-kerja.md](docs/alur-kerja.md) dan `config/runtime.yaml`.
 
 ---
 
-## Apa yang perlu kamu lakukan sebagai manusia
+## Kapan manusia diminta memutuskan
 
-Agen akan **berhenti dan bertanya** kepadamu pada saat-saat ini. Cukup jawab di chat.
+Runtime **berhenti** (gate) dan menunggu `agent approve` atau `agent reject`:
 
-| Saat | Yang kamu lakukan |
-| --- | --- |
-| Perubahan menghapus data, me-restart layanan, atau mengubah firewall/hak akses | Jawab "lanjut" atau "stop" sebelum agen mengujinya di staging |
-| Tiket selesai diuji | Pemilik DevOps membalas ringkasan dengan **"setuju"** atau **"tolak + alasan"**. Tanpa ini, PR/MR tetap Draft |
-| Mau merge PR tiket / memindah tiket ke Todo | Jawab "ya" |
-| PR rilis siap | Pilih **Konfirmasi / Tolak / Ikuti rekomendasi agen** |
-| Setelah konfirmasi rilis | **Manusia** merge PR rilis dan menerapkan ke production (atau menjalankan pipeline), lalu jalankan `/branch-manager --rilis KODE` lagi supaya agen memverifikasi dan membuat tag |
-| Memindah tiket ke Done | Selalu manusia |
+| Saat | Siapa memutuskan | Kalau ditolak |
+| --- | --- | --- |
+| Sebelum PR/MR ditandai siap (setiap tiket) | Pemilik DevOps | tiket dikeluarkan dengan alasanmu |
+| Agen menemukan perubahan berisiko (hapus data, restart, firewall/akses) | kamu | agen diberi tahu "DITOLAK" + alasan |
+| Agen gagal berulang, atau butuh jawaban | kamu (arahanmu dikirim ke percobaan berikutnya) | tiket dikeluarkan |
+| Sebelum verifikasi production | kamu, setelah manusia/pipeline menerapkan | tidak ada tag |
+
+Kolom **Done** tidak pernah dipindah agen; aturan itu ditegakkan di kode.
+
+---
+
+## Cara kerjanya
+
+```mermaid
+flowchart LR
+  A[To Do] -->|validate-tiket| B[In Progress]
+  B -->|develop-tiket| C[Ready To Review]
+  C -->|manusia| D[Done]
+  D -->|rilis-tiket| E[branch integrasi]
+  E -->|branch-manager| F[branch production]
+  F -->|manusia / pipeline| G[production]
+  G -->|verifikasi baca-saja, tag| H[vX.Y.Z]
+```
+
+Di dalam `develop-tiket`, setiap langkah dikerjakan satu peran, lalu hasilnya diserahkan ke peran berikutnya (handoff):
+
+```mermaid
+flowchart LR
+  S[SPV: gerbang validasi, worktree] --> C1[Coder: runbook] --> C2[Coder: playbook, lint, check mode] --> R[Reviewer] --> Q[QA: staging 2x] --> A[SPV: ringkasan persetujuan] --> G{{Gate pemilik DevOps}} --> RL[Release: PR, komentar, Ready To Review]
+```
+
+Setiap panggilan tool diperiksa dulu oleh **kebijakan izin** peran itu (deny by default: hanya tool, folder, dan perintah yang diizinkan), lalu oleh `hooks/guard.sh`. Semua kejadian dicatat di `.agent/` sebagai event log, sehingga proses yang mati bisa dilanjutkan dan setiap langkah bisa diaudit. Arsitektur lengkapnya: [docs/runtime.md](docs/runtime.md).
 
 ---
 
@@ -186,47 +136,42 @@ Agen akan **berhenti dan bertanya** kepadamu pada saat-saat ini. Cukup jawab di 
 
 | Istilah | Penjelasan sederhana |
 | --- | --- |
-| **Runbook** | Panduan perubahan di `docs/runbooks/`: tujuan, server yang terdampak, langkah, cara cek berhasil, cara membatalkan. Ditulis **sebelum** playbook |
-| **Playbook** | Skrip Ansible yang menjalankan langkah-langkah runbook. Satu langkah = satu task dengan nama yang sama |
+| **Runtime** | Program `agent` di repo ini yang menjalankan agen (pengganti harness seperti Claude Code) |
+| **Harness** | Program yang menjalankan agen: membaca instruksi, memanggil model, menjalankan tool. Di sini harness-nya milik sendiri |
+| **Peran / Role** | SPV, Coder, Reviewer, QA, Release, dan lainnya; aturannya di `agents/<peran>.md` |
+| **Flow & langkah** | Urutan langkah sebuah perintah (`develop-tiket` punya 13 langkah); tiap langkah dikerjakan satu peran |
+| **Handoff** | Serah terima hasil satu langkah ke langkah berikutnya: status, ringkasan, file yang dibaca dan dihasilkan |
+| **Gate** | Titik berhenti yang hanya bisa dibuka manusia (`agent approve` / `agent reject`) |
+| **Dry-run** | Mode default: agen boleh membaca dan menjalankan perintah baca saja; tulisan hanya dipratinjau di `.agent/dry-run/` |
+| **Runbook** | Panduan perubahan di `docs/runbooks/`: tujuan, server terdampak, langkah, cara cek, cara membatalkan. Ditulis **sebelum** playbook |
 | **Staging / production** | Staging = server uji, boleh diubah agen. Production = server sungguhan, agen hanya boleh membaca |
-| **Inventory** | Daftar server per lingkungan (staging, production) |
-| **Check mode** | Menjalankan playbook "pura-pura": hanya menampilkan apa yang *akan* berubah |
-| **Idempoten** | Dijalankan dua kali hasilnya sama. Agen selalu menjalankan dua kali; run kedua harus tanpa perubahan (`changed=0`) |
-| **Kunci staging** | Satu server staging dipakai satu agen pada satu waktu, supaya hasil uji tidak tercampur |
-| **Platform tiket** | Tempat tiket dikelola: Jira, GitHub Projects, GitLab issue board, atau manual. Tidak ada default; dipilih saat pertama dipakai |
-| **KODE** | Kode tiket yang dipakai agen di nama branch dan commit, mis. `OPS-12` atau `INFRA-12` |
+| **Idempoten** | Dijalankan dua kali hasilnya sama; run kedua harus `changed=0` |
 | **Pemilik DevOps** | Orang yang menyetujui setiap tiket sebelum PR/MR siap direview |
-| **Guard** | Pagar otomatis yang memblokir perintah berbahaya sebelum dijalankan |
-| **SPV** | Agen "mandor": membagi tugas ke agen lain dan memutuskan tiket selesai |
-| **origin / upstream** | `origin` = fork kita (agen boleh push); `upstream` = repo utama (hanya lewat PR/MR) |
+| **KODE** | Kode tiket, mis. `OPS-12` |
+
+Glosarium teknis (istilah spesifikasi ↔ nama di kode): [docs/glossary.md](docs/glossary.md).
 
 ---
 
 ## Pertanyaan umum
 
-**Apakah agen bisa merusak production?**
-Tidak lewat jalur normal. Guard memblokir playbook, Vault, dan perintah tulis ke inventory production, serta memblokir pemicuan pipeline. Agar benar-benar aman, **jangan simpan kunci SSH production** di komputer tempat agen berjalan (guard tidak bisa memeriksa `ssh` langsung).
+**Harus pakai Claude Code?**
+Tidak. Runtime `agent` berjalan sendiri dan hanya memanggil model lewat API. Harness tetap bisa dipakai lewat `adapters/claude-code/` (opsional).
 
-**Muncul pesan "DIBLOKIR oleh guard".**
-Itu berarti pagar bekerja. Baca pesannya; biasanya sudah menyebut cara yang benar. Daftar pesan umum: [docs/masalah-umum.md](docs/masalah-umum.md).
+**Bisa pakai model atau provider lain?**
+Bisa. Tulis satu adapter yang memenuhi `ModelPort`, daftarkan di composition root, lalu ganti `model.provider` di `config/runtime.yaml`. Kode lain tidak berubah. Saat ini tersedia `anthropic` dan `fake` (skenario untuk uji).
+
+**Apakah aman dicoba di repo sungguhan?**
+Default-nya dry-run: tidak ada file atau tiket yang berubah di repo kamu, dan semua catatan masuk ke `.agent/` (sudah di-`.gitignore`). Untuk production: agen tidak punya jalur ke sana (inventory production, Vault production, dan pemicu pipeline diblokir), tapi tetap **jangan simpan kunci SSH production** di mesin tempat runtime berjalan ([known gaps](docs/known-gaps.md)).
 
 **Di mana hasil kerja agen?**
-Di repo infrastruktur: `docs/runbooks/` (runbook), `docs/tickets/<KODE>/validasi.md` dan `uji.md` (laporan), ditambah PR/MR dan komentar tiket. Link laporan selalu ada di baris pertama komentar tiket.
+Handoff tiap langkah ada di `docs/tickets/<KODE>/handoffs/` (atau `.agent/dry-run/docs/...` saat dry-run). Runbook ada di `docs/runbooks/`. Jejak lengkapnya bisa dilihat dengan `agent logs`.
 
-**Harus pakai Claude Code?**
-Tidak. Pilih tool saat menjalankan `install.sh`. Skill dan aturannya sama di semua tool; yang berbeda hanya kelengkapan fitur (tabel di langkah 3). Pagar terkuat ada di tool yang punya hook pemblokir; di OpenCode pagar hanya berupa aturan, jadi batasi juga lewat `permissions` OpenCode.
-
-**Bedanya scope global dan project?**
-`global` memasang ke folder home tool, jadi berlaku untuk semua project. `project` memasang ke dalam satu repo (`.claude/`, `.agents/`, `.github/`, `AGENTS.md`, …), cocok bila komputer itu juga dipakai untuk pekerjaan lain. Isinya berupa symlink ke repo workflow ini: tiap anggota tim menjalankan `install.sh` sendiri.
-
-**Harus pakai Jira?**
-Tidak. Pilih Jira, GitHub Projects, GitLab issue board, atau tanpa platform. Agen bertanya di awal dan mengingat jawabannya per project; mengganti platform cukup dengan memberi tahu agen. Di platform mana pun, agen tidak pernah memindah tiket ke Done atau menutup issue, dan tidak menulis `Closes #12` di PR (kata itu menutup issue otomatis saat merge).
+**Tiket kami ada di Jira / GitHub / GitLab.**
+Runtime 1.0 baru punya platform tiket lokal (file `tiket.md`). Untuk platform sungguhan, pakai jalur harness atau tulis adapter `TicketPlatformPort` ([known gaps](docs/known-gaps.md)).
 
 **Rahasia (password, token) aman?**
-Agen hanya memakai Vault **staging**. Semua keluaran disaring `bin/redact.sh` sebelum ditulis ke dokumen, tiket, atau PR.
-
-**Tim kami tidak pakai Ansible.**
-Kerangkanya tetap; ganti skill khas Ansible dengan padanannya (contoh Terraform di [docs/alat.md](docs/alat.md)).
+Perintah dijalankan tanpa shell dan tanpa API key di environment. Keluaran tool dan log disensor (aturan `bin/redact.sh` ditambah nilai variabel rahasia). Agen hanya memakai Vault **staging**.
 
 ---
 
@@ -234,26 +179,31 @@ Kerangkanya tetap; ganti skill khas Ansible dengan padanannya (contoh Terraform 
 
 | Halaman | Isinya |
 | --- | --- |
-| [Alur kerja](docs/alur-kerja.md) | Papan kanban, empat skill flow dan semua skill set-nya |
+| [Runtime](docs/runtime.md) | Arsitektur, cara menjalankan, cara menambah peran/tool/adapter, model izin, alur gate |
+| [Known gaps](docs/known-gaps.md) | Apa yang belum dikerjakan dan alasannya |
+| [Glosarium](docs/glossary.md) · [Context map](docs/context-map.md) | Bahasa domain dan batas konteks (DDD) |
+| [Rencana migrasi](docs/agentic-migration-plan.md) | Audit spesifikasi, keputusan, dan log progres per phase |
+| [Alur kerja](docs/alur-kerja.md) | Papan kanban, kelima flow, dan skill set-nya |
 | [Documentation first](docs/documentation-first.md) | Cara menulis runbook dan menghubungkannya dengan playbook |
-| [Tim agen](docs/tim-agen.md) | Peran, nama, model, dan larangan tiap agen |
-| [Pagar keamanan](docs/pagar-keamanan.md) | Semua yang diblokir guard dan kapan agen bertanya |
-| [Alat dan MCP](docs/alat.md) | Skrip `bin/`, perintah Ansible, konektor, pembersihan otomatis |
-| [Pasang](docs/pasang.md) | Instalasi lengkap dan file yang dibuat per komputer |
-| [Masalah umum](docs/masalah-umum.md) | Arti pesan error dan cara mengatasinya |
-| [Rancangan](docs/design-summary.md) | Ringkasan draft, perbedaan dengan Mobile, keputusan implementasi, pertanyaan terbuka |
+| [Tim agen](docs/tim-agen.md) · [Pagar keamanan](docs/pagar-keamanan.md) | Peran, larangan, dan semua yang diblokir |
+| [Alat](docs/alat.md) · [Masalah umum](docs/masalah-umum.md) | Skrip `bin/`, perintah Ansible, arti pesan error |
+| [Adapter harness](adapters/claude-code/README.md) | Pemasangan opsional ke Claude Code, Codex, Gemini CLI, Cursor, Copilot, OpenCode |
+| [Changelog](CHANGELOG.md) | Perubahan per rilis |
 
 ## Isi repo
 
 | Folder | Isi |
 | --- | --- |
-| `skills/` | Langkah tiap perintah (`<perintah>/SKILL.md`) dan aturan bersama (`_shared/`) |
-| `agents/` | Peran tiap agen (installer mengubahnya ke format tiap tool) |
-| `hooks/` | Pagar keamanan: `guard.sh`, plus `adapter.sh` yang menerjemahkan format hook Gemini CLI, Cursor, dan Copilot |
+| `agents/`, `skills/` | **Spesifikasi** (sumber kebenaran): peran, skill flow, skill set, aturan bersama di `skills/_shared/` |
+| `config/runtime.yaml` | Model, anggaran, urutan langkah tiap flow, kebijakan izin per peran |
+| `src/agent/` | Runtime: konteks `workflow`, `execution`, `governance`, `integration`, plus CLI di `interfaces/cli` |
+| `evals/` | Skenario per peran (`agent eval`) dan skenario dry-run (`evals/scenarios/`) |
+| `tests_py/` · `tests/` | Tes Python runtime · tes bash untuk guard dan skrip |
+| `hooks/guard.sh` | Pagar keamanan; dipakai runtime dan harness |
 | `bin/` | Skrip pembantu: `lock.sh`, `runbook-check.py`, `recap-check.sh`, `redact.sh`, `risky-scan.sh`, `release-trace.sh`, `audit-mode.sh`, `housekeeping.sh` |
-| `templates/` | Kerangka runbook dan ADR, plus blok instruksi yang dipasang ke `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` |
-| `tests/` | Tes otomatis: `bash tests/run.sh` (juga jalan di GitHub Actions) |
-| `docs/` | Panduan untuk pemula |
+| `templates/` | Kerangka runbook dan ADR |
+| `adapters/claude-code/` | Opsional: pemasang ke harness AI coding agent |
+| `scripts/check.sh` | Semua pemeriksaan kualitas sekaligus (sama dengan CI) |
 
 ## Merawat dokumen ini
-Setiap perubahan workflow atau alat **wajib** memperbarui README atau halaman `docs/` yang sesuai di commit yang sama. `tests/readme_test.sh` gagal bila ada perintah, skrip `bin/`, atau konektor yang belum disebut di dokumen.
+Setiap perubahan workflow, runtime, atau alat **wajib** memperbarui README atau halaman `docs/` yang sesuai di commit yang sama. `tests/readme_test.sh` gagal bila ada perintah, skrip `bin/`, atau konektor yang belum disebut; `tests_py/test_glossary.py` gagal bila istilah di kode dan glosarium tidak cocok. Sebelum commit: `bash scripts/check.sh`.

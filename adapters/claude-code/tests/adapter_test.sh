@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # hooks/adapter.sh: other agents' hook payloads -> guard.sh -> the agent's own block format
-source "$(dirname "$0")/lib.sh"
-REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
-A="$REPO/hooks/adapter.sh"
+source "$(dirname "$0")/../../../tests/lib.sh"
+REPO="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+A="$REPO/adapters/claude-code/hooks/adapter.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export AGENT_WORKFLOW_STATE="$T/st"; mkdir -p "$T/st"
 W="$T/infra"; git init -q "$W"; mkdir -p "$W/inventories/production"; git -C "$W" remote add origin "$T/o.git"

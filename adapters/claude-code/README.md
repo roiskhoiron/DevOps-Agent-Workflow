@@ -1,4 +1,15 @@
-# Pasang
+# Adapter harness (opsional)
+
+> **Opsional.** Folder ini memasang workflow ke harness AI coding agent (Claude Code, Codex CLI, Gemini CLI,
+> Cursor, GitHub Copilot, OpenCode) sebagai skill + agen + hook. **Runtime milik sendiri (`agent ...`, lihat
+> [docs/runtime.md](../../docs/runtime.md)) tidak membutuhkan apa pun di folder ini.** Namanya `claude-code`
+> karena berawal dari sana; isinya melayani keenam harness. `hooks/guard.sh` dan `bin/` tetap di root repo
+> karena runtime juga memakainya.
+
+Isi: `install.sh`, `hooks/adapter.sh` (penerjemah format hook Gemini/Cursor/Copilot), `templates/instructions.md`
+(blok instruksi), `launchd/` (jadwal housekeeping macOS), dan tesnya di `tests/` (dijalankan oleh `tests/run.sh`).
+
+## Pasang
 
 1. Prasyarat (macOS: `brew`; Linux: paket distro / `pipx`):
    ```bash
@@ -20,7 +31,7 @@
 4. Pasang dan cek:
    ```bash
    git clone https://github.com/roiskhoiron/DevOps-Agent-Workflow ~/devops-agent-workflow
-   bash ~/devops-agent-workflow/install.sh && bash ~/devops-agent-workflow/tests/run.sh   # harus "ALL PASS"
+   bash ~/devops-agent-workflow/adapters/claude-code/install.sh && bash ~/devops-agent-workflow/tests/run.sh   # harus "ALL PASS"
    ```
    Di terminal, installer bertanya **tool** dan **scope**. Tanpa terminal (atau dengan `--yes`) dipakai flag; default `--agent claude --scope global`.
 
@@ -53,14 +64,14 @@ Catatan:
 - **OpenCode tanpa guard:** semua pagar menjadi aturan yang wajib dipatuhi agen. Tambahkan pembatas di `opencode.json`, mis. `"permissions":[{"action":"shell","resource":"ansible-playbook *production*","effect":"deny"}]`, dan jangan simpan akses production di komputer itu.
 - **Scope project** membuat symlink yang menunjuk ke lokasi repo workflow di komputer ini. Jangan di-commit: masukkan folder-folder itu ke `.gitignore` repo infrastruktur, dan minta tiap anggota tim menjalankan `install.sh` sendiri.
 - **Memory project:** Claude Code memakai fitur memory-nya; tool lain memakai `~/.agent-workflow/projects/<repo>/memory.md`.
-- Lokasi di atas diverifikasi terhadap dokumentasi resmi tiap tool (November 2026). Tool yang berubah lokasi → perbarui fungsi `skills_dir`, `roles_dir`, `instr_file`, `install_hook` di `install.sh`.
+- Lokasi di atas diverifikasi terhadap dokumentasi resmi tiap tool (November 2026). Tool yang berubah lokasi → perbarui fungsi `skills_dir`, `roles_dir`, `instr_file`, `install_hook` di `adapters/claude-code/install.sh`.
 
 **Workflow Mobile sudah terpasang di tempat yang sama?** Nama perintah dan agen sama (`/develop-tiket`, `spv`, …), jadi installer berhenti dengan daftar bentrok (exit 3). File peran milikmu sendiri dengan nama yang sama juga dianggap bentrok. Satu tempat = satu workflow role; `install.sh --force` menggantinya dengan workflow DevOps. Tip: pasang tiap workflow dengan `--scope project` di repo masing-masing supaya tidak bentrok.
 
 Tidak ikut repo (per komputer), dibuat saat pertama dipakai:
 - `~/.agent-workflow/ticket-transitions.json`: status Todo / In Progress / Ready To Review yang boleh dipakai agen, per project (Jira, GitHub Project, atau label GitLab). Done tidak pernah ada di sana.
-- `~/.agent-workflow/ansible-inventories.json`: inventory staging dan production per repo, dibaca guard ([alat](alat.md), `skills/_shared/infra.md` → Setup inventory).
+- `~/.agent-workflow/ansible-inventories.json`: inventory staging dan production per repo, dibaca guard ([alat](../../docs/alat.md), `skills/_shared/infra.md` → Setup inventory).
 - File password Vault **staging** (di luar repo, `chmod 600`); path-nya disimpan di memory project.
 
 ---
-[← kembali ke README](../README.md)
+[← kembali ke README](../../README.md)

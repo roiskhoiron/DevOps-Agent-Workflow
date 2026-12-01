@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-source "$(dirname "$0")/lib.sh"
-REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
+source "$(dirname "$0")/../../../tests/lib.sh"
+REPO="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 H=$(mktemp -d); trap 'rm -rf "$H"' EXIT
-I="$REPO/install.sh"
+I="$REPO/adapters/claude-code/install.sh"
 yes_() { [ "$1" ] && echo yes || echo no; }
 mkdir -p "$H/g/.claude"
 echo '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]}}' > "$H/g/.claude/settings.json"
@@ -94,8 +94,8 @@ assert_exit 2 "project dir missing" -- bash "$I" --home "$H/x" --scope project -
 assert_exit 2 "unknown option" -- bash "$I" --nope
 
 # --- repo path with a space ---
-R="$H/my repo"; mkdir -p "$R"; cp -R "$REPO/install.sh" "$REPO/hooks" "$REPO/skills" "$REPO/agents" "$REPO/templates" "$REPO/launchd" "$R/"
-assert_exit 0 "install from path with space" -- bash "$R/install.sh" --home "$H/h4" --agent claude,cursor --yes
+R="$H/my repo"; mkdir -p "$R"; cp -R "$REPO/adapters" "$REPO/hooks" "$REPO/skills" "$REPO/agents" "$R/"
+assert_exit 0 "install from path with space" -- bash "$R/adapters/claude-code/install.sh" --home "$H/h4" --agent claude,cursor --yes
 c=$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$H/h4/.claude/settings.json")
 assert_eq 0 "$(echo '{"tool_name":"Read"}' | sh -c "$c" >/dev/null 2>&1; echo $?)" "space path: claude hook runs via shell"
 c=$(jq -r '.hooks.beforeShellExecution[0].command' "$H/h4/.cursor/hooks.json")

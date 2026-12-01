@@ -10,7 +10,7 @@
 #   copilot: preToolUse (camelCase), {toolName: bash, toolArgs: <object or JSON string>, cwd};
 #            deny = {"permissionDecision":"deny","permissionDecisionReason":...}
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-G="$(cd "$(dirname "$0")" && pwd -P)/guard.sh"
+G="$(cd "$(dirname "$0")/../../../hooks" && pwd -P)/guard.sh"  # the shared guard (also used by the runtime)
 tool=${1:-}
 JQ=$(command -v jq) || { echo "DIBLOKIR oleh guard: jq tidak ditemukan." >&2; exit 2; }
 in=$(cat)

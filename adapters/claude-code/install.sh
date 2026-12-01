@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pasang workflow agen DevOps ke satu atau beberapa AI coding agent.
 #
-# Usage: install.sh [--agent LIST] [--scope global|project] [--project DIR] [--home DIR] [--force] [--yes]
+# Usage: adapters/claude-code/install.sh [--agent LIST] [--scope global|project] [--project DIR] [--home DIR] [--force] [--yes]
 #   --agent    claude,codex,gemini,cursor,copilot,opencode (koma) atau "all". Default: claude.
 #   --scope    global  = untuk semua project di komputer ini (folder home tool)          [default]
 #              project = hanya untuk satu repo (folder .claude/, .agents/, .github/, ... di repo itu)
@@ -16,7 +16,8 @@
 # folder log, dan job housekeeping (macOS launchd; Linux: baris cron dicetak).
 # Exit: 0 ok, 2 salah pakai, 3 bentrok dengan workflow lain (pakai --force).
 set -euo pipefail
-REPO="$(cd "$(dirname "$0")" && pwd -P)"
+REPO="$(cd "$(dirname "$0")/../.." && pwd -P)"   # the workflow repository root
+ADAPTER="$REPO/adapters/claude-code"
 ALL_AGENTS="claude codex gemini cursor copilot opencode"
 DEST="$HOME"; CUSTOM=0; FORCE=0; YES=0; AGENTS=''; SCOPE=''; PROJ=''
 
@@ -78,7 +79,7 @@ command -v python3 >/dev/null || { echo "python3 tidak ditemukan; pasang python3
 ROLES=("$REPO"/agents/*.md)
 SKILLS=$(for d in "$REPO"/skills/*/; do n=$(basename "$d"); [ "$n" = _shared ] || echo "$n"; done)
 G="\"$REPO/hooks/guard.sh\""
-A="\"$REPO/hooks/adapter.sh\""
+A="\"$ADAPTER/hooks/adapter.sh\""
 NOTES=()
 
 # --- per-agent layout (verified against each tool's docs, 2026-11; see docs/pasang.md) ---
@@ -184,12 +185,12 @@ install_instr() { # file
   mkdir -p "$(dirname "$f")"; touch "$f"
   tmp=$(mktemp)
   if grep -q '<!-- devops-agent-workflow:start -->' "$f"; then
-    awk -v blk="$REPO/templates/instructions.md" '
+    awk -v blk="$ADAPTER/templates/instructions.md" '
       /<!-- devops-agent-workflow:start -->/ { print; while ((getline l < blk) > 0) print l; skip = 1; next }
       /<!-- devops-agent-workflow:end -->/ { skip = 0 }
       !skip' "$f" > "$tmp" && cat "$tmp" > "$f"
   elif ! grep -q '^# DevOps agent workflow' "$f"; then  # older install wrote the heading without markers
-    { [ -s "$f" ] && echo; echo '<!-- devops-agent-workflow:start -->'; cat "$REPO/templates/instructions.md"; echo '<!-- devops-agent-workflow:end -->'; } >> "$f"
+    { [ -s "$f" ] && echo; echo '<!-- devops-agent-workflow:start -->'; cat "$ADAPTER/templates/instructions.md"; echo '<!-- devops-agent-workflow:end -->'; } >> "$f"
   fi
   rm -f "$tmp"
 }
@@ -250,7 +251,7 @@ for a in $AGENTS; do
 done
 
 if [ "$(uname)" = Darwin ]; then
-  P="$REPO/launchd/com.agentworkflow.devops.housekeeping.plist"
+  P="$ADAPTER/launchd/com.agentworkflow.devops.housekeeping.plist"
   out="$DEST/Library/LaunchAgents/$(basename "$P")"
   mkdir -p "$(dirname "$out")"
   sed -e "s|__AGENT_WORKFLOW_DIR__|$REPO|g" -e "s|__HOME__|$DEST|g" "$P" > "$out"
