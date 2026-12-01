@@ -103,5 +103,3 @@ class Handoff:
         bad = [p for p in (*self.inputs, *self.outputs) if not _safe_relative(p)]
         if bad:
             raise DomainError(f"path Handoff harus relatif di dalam workspace: {bad}")
-        if self.status is HandoffStatus.READY and self.to_role == self.from_role:
-            raise DomainError("Handoff siap tidak boleh ke peran yang sama")

@@ -52,7 +52,6 @@ def test_handoff_schema() -> None:
         {"skill": ""},
         {"outputs": ("../outside.md",)},
         {"inputs": ("/etc/passwd",)},
-        {"to_role": RoleName("coder")},
     ],
 )
 def test_handoff_rejects_invalid(kw: dict[str, object]) -> None:
@@ -60,8 +59,9 @@ def test_handoff_rejects_invalid(kw: dict[str, object]) -> None:
         handoff(**kw)
 
 
-def test_handoff_to_self_allowed_when_not_ready() -> None:
-    assert handoff(status=HandoffStatus.NEEDS_ANSWER, to_role=CODER).status is HandoffStatus.NEEDS_ANSWER
+def test_handoff_to_the_same_role_is_allowed() -> None:
+    # develop-tiket: write-runbook (coder) hands off to write-playbook (coder)
+    assert handoff(to_role=CODER, skill="write-runbook").to_role == CODER
 
 
 def test_role_needs_instructions() -> None:
