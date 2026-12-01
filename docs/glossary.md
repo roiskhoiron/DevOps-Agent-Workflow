@@ -5,7 +5,7 @@ This table is the single mapping between the two. **Every class, value object, e
 `src/agent/` must use the "Code name" column exactly.** A term that is not in this table does not get a
 class. `tests/` checks that each code name listed here exists in `src/agent/` (Phase 4).
 
-Source column: where the term is defined in the specs.
+Source column: where the term is defined in the specs. `TicketId`, `RunId`, `DomainEvent`, `DomainError` and `Clock` live in the shared kernel (`src/agent/shared/`) because more than one context uses them.
 
 ## workflow (core domain)
 
@@ -26,6 +26,9 @@ Source column: where the term is defined in the specs.
 | `HostMap` | Peta host (`skills/develop-tiket/SKILL.md` step 3) | Group → staging hosts → number of production hosts. A Handoff output of `setup-worktree` |
 | `TicketReference` | Acuan tiket (`develop-tiket` step 2) | Links + refs of the documents a ticket is based on. A Handoff output |
 | `Rejection` | Yang ditolak (`develop-tiket` step 2, `validate-tiket` step 3) | A reviewer's point that must become a task or test case in the next round |
+| `EpicId` | — (runtime only) | Value object; slug naming one batch |
+| `Actor` | "manusia saja" vs agen (`docs/alur-kerja.md` → Pindah oleh) | `AGENT` or `HUMAN`; only `HUMAN` moves a ticket to Done |
+| `RetryLimit` | "lewat 2 putaran" (`develop-tiket` step 7) | Failed rounds allowed at one step before escalating to a Gate (default 2) |
 | `ValidationDecision` | Layak / Layak dengan catatan / Tidak layak (`validate-tiket` → Aturan keputusan) | `FEASIBLE`, `FEASIBLE_WITH_NOTES`, `NOT_FEASIBLE` |
 
 ## execution (supporting)
@@ -39,13 +42,17 @@ Source column: where the term is defined in the specs.
 | `ToolResult` | keluaran (`infra.md` → Log run) | Value object: output text (possibly truncated), error flag |
 | `TokenBudget` | — (runtime only) | Value object: max input/output tokens for a Run |
 | `StopReason` | — (runtime only) | `COMPLETED`, `MAX_STEPS`, `TOKEN_BUDGET`, `GATE_PENDING`, `POLICY_DENIED`, `FATAL_ERROR` |
-| `RetryLimit` | "lewat 2 putaran" (`develop-tiket` step 7) | After this many failed rounds, escalate to a Gate |
+| `TokenUsage` | — (runtime only) | Value object: input and output tokens spent |
+| `RunStatus` | — (runtime only) | `RUNNING`, `PAUSED` (waiting on a Gate), `STOPPED` |
 
 ## governance (supporting)
 
 | Code name | Spec term (source) | Meaning |
 |---|---|---|
 | `PermissionPolicy` | "Tidak boleh" section of each `agents/*.md`; "Selalu diblokir" (`rules.md`) | Deny by default; per Role: allowed tools, `PathScope`, command allowlist, write-requires-approval |
+| `ActionRequest` / `ActionKind` | — (runtime only) | What a tool call would do, in governance terms: `READ`, `WRITE`, `EXECUTE`, `TICKET_READ`, `TICKET_WRITE` (+ paths, command, target ticket status) |
+| `Decision` / `Verdict` | — (runtime only) | Result of `PermissionPolicy.decide`: `ALLOW`, `DENY`, or `NEEDS_APPROVAL` (with a `GateKind`) |
+| `CommandAllowlist` | allowlist perintah (`rules.md` → Selalu diblokir: "panggil `ansible-playbook` langsung") | argv prefixes a Role may run; shell operators are always refused |
 | `PathScope` | batas file (`rules.md` → Orkestrasi: "batas file"); worktree tiket | Value object: directories a Role may read/write |
 | `Gate` | "Selalu berhenti dan tanya" (`rules.md`); gerbang validasi (`develop-tiket` step 2) | A pause that only a human can resolve. Has a `GateKind` |
 | `GateKind` | see the list in `docs/agentic-migration-plan.md` → Gates | `VALIDATION`, `RISKY_CHANGE`, `OWNER_APPROVAL`, `MERGE_APPROVAL`, `RETURN_TO_TODO`, `RELEASE_CONFIRMATION`, `PRODUCTION_APPLIED`, `ESCALATION`, `WRITE_APPROVAL` |
@@ -69,7 +76,9 @@ Source column: where the term is defined in the specs.
 |---|---|
 | `RunStarted` | a Run begins |
 | `StepCompleted` | a Step finished (model turn + tool results recorded) |
+| `RunPaused` / `RunResumed` | the Run starts / stops waiting on a Gate. These are execution's own events, so the execution context never imports governance events |
 | `GateRequested` | a Gate opens (the Run stops with `GATE_PENDING`) |
 | `GateApproved` / `GateRejected` | a human resolves a Gate |
 | `HandoffProduced` | a Role finishes and hands its artifact to the next Role |
+| `TicketMoved` | a Ticket changes kanban column (who moved it is recorded) |
 | `RunCompleted` / `RunFailed` | a Run stops |

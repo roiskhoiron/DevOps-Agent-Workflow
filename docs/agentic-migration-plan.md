@@ -4,7 +4,7 @@ Goal: turn this spec-only workflow into a self-contained runtime (`src/agent/`) 
 through `ModelPort` and does not depend on Claude Code or any other harness. Specs stay the source of truth
 and are loaded as configuration. Language: [glossary.md](glossary.md). Contexts: [context-map.md](context-map.md).
 
-**Status:** Phase 0 done (this document). Waiting for approval before Phase 1.
+**Status:** Phase 0 and Phase 1 done. Phase 2 (application layer) next.
 Branch: `develop` (from `master` @ `9075a9a`). No tag yet.
 
 ## 1. Audit
@@ -167,4 +167,5 @@ Progress notes are appended to section 8 of this file after every phase, so work
 - Q6. Your last message says **push** and keep the README updated through every phase. I will push `develop` after each phase (never `master`, no PR) and add a short "runtime migration status" section to the README now, rewritten fully in Phase 5. Correct?
 
 ## 8. Progress log
-- Phase 0 (2026-12-01): audit, glossary, context map, this plan. Waiting for approval.
+- Phase 0 (2026-12-01): audit, glossary, context map, this plan. Approved by the user ("lanjut, uji dengan hati-hati"); open questions Q1–Q6 taken as the proposals written above.
+- Phase 1 (2026-12-01): domain model, pure. `src/agent/{shared,execution,governance,workflow}/domain`. 117 unit tests (`tests_py/unit`) with network, filesystem and subprocess blocked by an autouse fixture; pass on Python 3.11.18 and 3.13. ruff, mypy --strict and 5 import-linter contracts pass; each contract was shown to fail on a deliberate violation. Added events `RunPaused`/`RunResumed` (execution) and `TicketMoved` (workflow) — see glossary.
